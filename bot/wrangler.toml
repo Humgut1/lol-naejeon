@@ -6,7 +6,8 @@ compatibility_date = "2025-06-01"
 GITHUB_REPO = "Humgut1/lol-naejeon"
 GITHUB_BRANCH = "main"
 SITE_URL = "https://humgut1.github.io/lol-naejeon/"
+DISCORD_APP_ID = "1582347009808015483"
 # 디스코드 개발자 포털 > General Information > Public Key (비밀 값이 아니에요)
-DISCORD_PUBLIC_KEY = ""
+DISCORD_PUBLIC_KEY = "404ba52d38b0078dd620f44c48e635e22e0addd8d44a189d2f6fb311072896f1"
 
-# 비밀 값은 여기에 적지 말고 `npx wrangler secret put GITHUB_TOKEN` 으로 넣어요.
+# 비밀 값은 여기에 적지 말고 `npx wrangler secret put GITHUB_TOKEN` 이나 Cloudflare 대시보드로 넣어요: GITHUB_TOKEN, DISCORD_TOKEN

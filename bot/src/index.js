@@ -1,6 +1,7 @@
 // 내전 도우미 디스코드 봇 — Cloudflare Worker (상시 서버 없이 명령어·버튼 요청에만 반응)
 // 데이터는 GitHub 저장소의 data/*.json 이 원본이고, 봇은 거기에 커밋만 해요.
 import { verifyKey } from 'discord-interactions';
+import { buildCommands } from './commands.js';
 import { POS, POS_KO, TIER_SEED, computeStats, balance } from '../../js/core.js';
 
 const EPHEMERAL = 64;
@@ -166,6 +167,14 @@ function later(i, ctx, first, work) {
 /* ---------- 진입점 ---------- */
 export default {
   async fetch(request, env, ctx) {
+    if (new URL(request.url).pathname === '/register') {
+      // 슬래시 명령어를 디스코드에 (다시) 등록해요. 정해진 목록으로 덮어쓰기만 해서 누가 호출해도 결과는 같아요.
+      if (!env.DISCORD_TOKEN || !env.GITHUB_TOKEN) return new Response('DISCORD_TOKEN, GITHUB_TOKEN 시크릿이 아직 없어요.', { status: 503 });
+      const commands = buildCommands((await read(env, 'rulesets')).data);
+      const r = await fetch(`https://discord.com/api/v10/applications/${env.DISCORD_APP_ID}/commands`, {
+        method: 'PUT', headers: { authorization: `Bot ${env.DISCORD_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify(commands) });
+      return new Response(r.ok ? `명령어 ${commands.length}개 등록 완료` : `등록 실패 (${r.status})`, { status: r.ok ? 200 : 502 });
+    }
     if (request.method !== 'POST') return new Response('내전 도우미 봇이 동작 중이에요.');
     const body = await request.text();
     const ok = await verifyKey(body, request.headers.get('x-signature-ed25519') ?? '', request.headers.get('x-signature-timestamp') ?? '', env.DISCORD_PUBLIC_KEY);
