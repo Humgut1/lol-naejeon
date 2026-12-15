@@ -101,5 +101,40 @@
     "riotId": "Nirvanα#Kurt",
     "guest": true,
     "rpuuid": "7ea37095-7a84-5f50-b658-f7863fc861ee"
+  },
+  {
+    "id": "p26",
+    "name": "skgalleon",
+    "riotId": "skgalleon#jeon",
+    "guest": true,
+    "rpuuid": "72a902fc-1384-5d00-ac84-3e6e22807c12"
+  },
+  {
+    "id": "p27",
+    "name": "2017103344",
+    "riotId": "2017103344#KR1",
+    "guest": true,
+    "rpuuid": "b4ce9434-917b-591e-a68a-d892d435c6e2"
+  },
+  {
+    "id": "p28",
+    "name": "D0NG K",
+    "riotId": "D0NG K#KR1",
+    "guest": true,
+    "rpuuid": "55fe48cc-b4f1-5273-9354-71d7a3f44193"
+  },
+  {
+    "id": "p29",
+    "name": "검은머리짐승사전",
+    "riotId": "검은머리짐승사전#인간실격",
+    "guest": true,
+    "rpuuid": "e7c383b6-80d3-591b-9b82-bf32f22cd00b"
+  },
+  {
+    "id": "p30",
+    "name": "동빙고빙수도둑",
+    "riotId": "동빙고빙수도둑#민트초코",
+    "guest": true,
+    "rpuuid": "105b725a-c006-5202-b9b2-e2425ea3e74f"
   }
 ]
