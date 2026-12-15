@@ -126,5 +126,20 @@
       "자야"
     ],
     "division": "II"
+  },
+  {
+    "id": "p16",
+    "discordId": "370903706469662725",
+    "name": "황인성",
+    "tier": "플래티넘",
+    "main": "ADC",
+    "sub": "MID",
+    "riotId": "Clemens Stella#KR1",
+    "champs": [
+      "카이사",
+      "이즈리얼",
+      "자야"
+    ],
+    "division": "II"
   }
 ]
