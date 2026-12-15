@@ -125,7 +125,8 @@
       "이즈리얼",
       "자야"
     ],
-    "division": "II"
+    "division": "II",
+    "rpuuid": "34a80379-f255-5f5e-b5fb-066e7dc17690"
   },
   {
     "id": "p16",
@@ -155,6 +156,63 @@
       "아트록스",
       "이즈리얼"
     ],
-    "division": "I"
+    "division": "I",
+    "rpuuid": "5c97f361-5630-514b-90cb-3ff4cc526428"
+  },
+  {
+    "id": "p18",
+    "name": "현블랑블랑",
+    "riotId": "현블랑블랑#KR1",
+    "guest": true,
+    "rpuuid": "a8339e6f-4962-5ba7-874d-360e1e2f5327"
+  },
+  {
+    "id": "p19",
+    "name": "Lucky WhaleShark",
+    "riotId": "Lucky WhaleShark#행고상",
+    "guest": true,
+    "rpuuid": "e4665c61-b45f-5490-8881-37bbabc497a7"
+  },
+  {
+    "id": "p20",
+    "name": "Led Zeppelin",
+    "riotId": "Led Zeppelin#Bonzo",
+    "guest": true,
+    "rpuuid": "50bb2961-ef47-5587-a8e3-aec10a131146"
+  },
+  {
+    "id": "p21",
+    "name": "눈썹털리우스",
+    "riotId": "눈썹털리우스#선대f학점",
+    "guest": true,
+    "rpuuid": "a8d5172d-d7ad-5224-a5bb-759c750b332a"
+  },
+  {
+    "id": "p22",
+    "name": "night퓨리",
+    "riotId": "night퓨리#1104",
+    "guest": true,
+    "rpuuid": "36b4c7ad-0581-53be-b71f-6c1f0e8654e7"
+  },
+  {
+    "id": "p23",
+    "name": "izof",
+    "riotId": "izof#000",
+    "guest": true,
+    "rpuuid": "603b883d-6068-5ef8-b437-5dfb24c5fa34"
+  },
+  {
+    "id": "p24",
+    "name": "헤실헤실 메르헨",
+    "riotId": "헤실헤실 메르헨#KR1",
+    "guest": true,
+    "rpuuid": "2b815bd1-91fc-557b-9a5a-6154e7ae0c9f"
+  },
+  {
+    "id": "p25",
+    "name": "Nirvanα",
+    "riotId": "Nirvanα#Kurt",
+    "guest": true,
+    "rpuuid": "7ea37095-7a84-5f50-b658-f7863fc861ee"
   }
 ]
