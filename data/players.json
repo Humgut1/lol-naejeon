@@ -110,5 +110,15 @@
     "seed": 1550,
     "main": "SUP",
     "sub": "JGL"
+  },
+  {
+    "id": "p15",
+    "seed": 1900,
+    "discordId": "365339287668916243",
+    "name": "이승헌",
+    "tier": "마스터",
+    "main": "JGL",
+    "sub": "ADC",
+    "riotId": "Laйer game#KR1"
   }
 ]
