@@ -144,3 +144,8 @@ code { background: var(--layer-2); padding: 1px 6px; border-radius: 6px; font-si
 
 .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--seed-color-bg-neutral-inverted); color: var(--seed-color-fg-neutral-inverted); padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; z-index: 40; }
 .toast[hidden] { display: none; }
+
+/* 챔피언 아이콘 · 고지 문구 */
+.cicon { width: 24px; height: 24px; border-radius: 50%; flex: none; vertical-align: middle; background: var(--layer-2); }
+.tbl .cicon { margin-right: 8px; }
+.legal { max-width: 920px; margin: 0 auto; padding: 0 16px 96px; font-size: 11px; line-height: 1.5; color: var(--fg-mute); }

@@ -40,7 +40,20 @@ async function load() {
   S.R = Object.fromEntries(S.rulesets.map((r) => [r.id, r]));
   try { S.local = JSON.parse(localStorage.getItem(LS) || '[]'); } catch { S.local = []; }
   compute();
+  loadChampions(); // 아이콘은 늦게 와도 되니 기다리지 않아요
 }
+
+// 챔피언 아이콘: Riot Data Dragon (키 없이 쓸 수 있는 공식 이미지). 실패하면 아이콘 없이 보여줘요.
+async function loadChampions() {
+  try {
+    const dd = 'https://ddragon.leagueoflegends.com';
+    const [ver] = await fetch(dd + '/api/versions.json').then((r) => r.json());
+    const { data } = await fetch(dd + '/cdn/' + ver + '/data/ko_KR/champion.json').then((r) => r.json());
+    S.champ = Object.fromEntries(Object.values(data).map((c) => [c.name, dd + '/cdn/' + ver + '/img/champion/' + c.image.full]));
+    render();
+  } catch { /* 아이콘 없이 계속 */ }
+}
+const champIcon = (name) => (S.champ?.[name] ? '<img class="cicon" src="' + S.champ[name] + '" alt="" loading="lazy">' : '');
 const allMatches = () => [...S.matches, ...S.local].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 const saveLocal = () => { localStorage.setItem(LS, JSON.stringify(S.local)); compute(); };
 
@@ -127,7 +140,7 @@ function viewMatches() {
     const team = (side, nm) => {
       const win = m.winner === side;
       return `<div class="team ${side} ${win ? '' : 'lose'}"><h3><span>${nm} ${win ? '승리 🎉' : '패배'}</span></h3><ul>${m.teams[side].map((e) => `
-        <li>${posTag(null, e.pos)}<span class="nm">${esc(S.P[e.player]?.name ?? e.player)}</span><span class="champ">${esc(e.champion ?? '')}</span>${e.k != null ? `<span class="kda num">${e.k}/${e.d}/${e.a}</span>` : ''}</li>`).join('')}</ul></div>`;
+        <li>${posTag(null, e.pos)}<span class="nm">${esc(S.P[e.player]?.name ?? e.player)}</span>${champIcon(e.champion)}<span class="champ">${esc(e.champion ?? '')}</span>${e.k != null ? `<span class="kda num">${e.k}/${e.d}/${e.a}</span>` : ''}</li>`).join('')}</ul></div>`;
     };
     return `<section class="card match">
       <div class="match-head">${badge(`${r ? `${r.emoji} ${esc(r.name)}` : esc(m.ruleset)}`, 'carrot')}<span>${fmtDate(m.date)}</span>${m.duration ? `<span>· ${Math.round(m.duration / 60)}분</span>` : ''}
@@ -177,7 +190,7 @@ function viewRank() {
 
 function playerSheet(id) {
   const p = S.P[id], x = S.st[id];
-  const rows = (o, label, lim) => Object.entries(o).sort((a, b) => b[1].g - a[1].g).slice(0, lim).map(([k, v]) => `<tr><td>${esc(label(k))}</td><td class="num">${v.g}판</td><td class="num">${v.w}승 ${v.g - v.w}패</td><td class="num"><b>${pct(v.w, v.g)}%</b></td></tr>`).join('');
+  const rows = (o, label, lim, icon) => Object.entries(o).sort((a, b) => b[1].g - a[1].g).slice(0, lim).map(([k, v]) => `<tr><td>${icon ? icon(k) : ''}${esc(label(k))}</td><td class="num">${v.g}판</td><td class="num">${v.w}승 ${v.g - v.w}패</td><td class="num"><b>${pct(v.w, v.g)}%</b></td></tr>`).join('');
   const duo = Object.entries(x.duo).filter(([, v]) => v.g >= 3).sort((a, b) => b[1].w / b[1].g - a[1].w / a[1].g);
   const duoObj = Object.fromEntries([...duo.slice(0, 3), ...(duo.length > 4 ? [duo.at(-1)] : [])]);
   return `<h2>${esc(p.name)}</h2>
@@ -189,7 +202,7 @@ function playerSheet(id) {
       <div class="kpi"><b>${kda(x)}</b><span>KDA</span></div>
     </div>
     ${Object.keys(x.pos).length ? `<h3>포지션별</h3><table class="tbl">${rows(x.pos, (k) => POS_KO[k], 5)}</table>` : ''}
-    ${Object.keys(x.champ).length ? `<h3>자주 한 챔피언</h3><table class="tbl">${rows(x.champ, (k) => k, 5)}</table>` : ''}
+    ${Object.keys(x.champ).length ? `<h3>자주 한 챔피언</h3><table class="tbl">${rows(x.champ, (k) => k, 5, champIcon)}</table>` : ''}
     ${duo.length ? `<h3>같은 팀일 때</h3><table class="tbl">${rows(duoObj, (k) => S.P[k].name, 4)}</table>` : ''}
     ${x.g ? '' : '<p class="empty">아직 경기 기록이 없어요</p>'}`;
 }
