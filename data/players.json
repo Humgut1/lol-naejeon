@@ -141,5 +141,20 @@
       "자야"
     ],
     "division": "II"
+  },
+  {
+    "id": "p17",
+    "discordId": "277303974699466770",
+    "name": "kiwilock",
+    "tier": "에메랄드",
+    "main": "TOP",
+    "sub": "JGL",
+    "riotId": "kiwilock#1225",
+    "champs": [
+      "자크",
+      "아트록스",
+      "이즈리얼"
+    ],
+    "division": "I"
   }
 ]
