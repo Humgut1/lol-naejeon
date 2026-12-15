@@ -68,7 +68,7 @@ async function loadChampions() {
   } catch { /* 아이콘 없이 계속 */ }
 }
 const champIcon = (name) => (S.champ?.[name] ? '<img class="cicon" src="' + S.champ[name] + '" alt="" loading="lazy">' : '');
-const allMatches = () => [...S.matches, ...S.local].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+const allMatches = () => [...S.matches, ...S.local].sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || String(a.id).localeCompare(String(b.id)));
 const saveLocal = () => { localStorage.setItem(LS, JSON.stringify(S.local)); compute(); };
 
 /* ---------- 통계 · 밸런싱 (로직은 core.js) ---------- */
@@ -168,9 +168,9 @@ function uploadCard() {
     ${unknown.length ? `<p class="small muted" style="margin-top:8px">${badge('미등록', 'carrot')} ${unknown.length}명은 롤 닉네임으로 임시 기록돼요. 나중에 <code>/등록</code> 에 같은 롤닉네임을 넣으면 기록이 이어져요.</p>` : ''}
     <div class="chips" style="margin-top:12px">${S.rulesets.filter((r) => r.method !== 'captain').map((r) => chip(r.id === u.rule, 'uprule', r.id, `${r.emoji} ${esc(r.name)}`)).join('')}</div>
     ${need}
-    <p class="small muted" style="margin-top:10px">리플레이 파일에는 경기 시각이 없어서 파일을 저장한 시각을 넣어뒀어요. 다르면 고쳐주세요.</p>
+    <p class="small muted" style="margin-top:10px">리플레이 파일에는 경기 날짜가 없어서 파일을 저장한 날짜를 넣어뒀어요. 다르면 고쳐주세요.</p>
     <div class="row" style="margin-top:8px">
-      <label class="small muted">경기 시각 <input class="field" id="update" type="datetime-local" style="width:auto" value="${localInput(u.date)}"></label>
+      <label class="small muted">경기 날짜 <input class="field" id="update" type="date" style="width:auto" value="${localInput(u.date).slice(0, 10)}"></label>
       <span style="flex:1"></span>
       <button class="${btn('sm')}" data-act="upcancel">${S.queue.length ? '건너뛰기' : '취소'}</button>
       ${S.queue.length ? `<button class="${btn('sm')}" data-act="upall" ${u.busy || !ticketOk() ? 'disabled' : ''}>${S.queue.length + 1}판 모두 등록</button>` : ''}
@@ -247,7 +247,7 @@ function matchSheet(id) {
     <h3>그 밖의 기록</h3><table class="tbl"><tr class="muted small"><td>선수</td><td>KDA</td><td>CS</td><td>골드</td><td>시야</td></tr>${all.map((e) => `<tr><td>${champIcon(e.champion)}${esc(S.P[e.player]?.name ?? e.player)}</td><td class="num">${e.k}/${e.d}/${e.a}</td><td class="num">${e.cs}</td><td class="num">${(e.gold / 1000).toFixed(1)}k</td><td class="num">${e.vision}</td></tr>`).join('')}</table>`;
 }
 
-const fmtDate = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const fmtDate = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
 
 function viewMatches() {
   const list = allMatches().reverse().filter((m) => S.filter === 'all' || m.ruleset === S.filter);
@@ -398,7 +398,7 @@ function playerSheet(id) {
     ${p.champs?.length && !champs.length ? `<p class="row small" style="margin-top:12px"><span class="muted">랭크 주 챔피언</span>${p.champs.map((c) => `<span class="row" style="gap:4px">${champIcon(c)}${esc(c)}</span>`).join('')}</p>` : ''}
     ${games.length ? `<h3>최근 경기</h3><div class="recent">${games.map(({ m, e, win }) => `<button class="rg ${win ? 'w' : 'l'}" ${e.dmg != null ? `data-act="match" data-id="${m.id}"` : ''}>
         <span class="res">${win ? '승' : '패'}</span>${champIcon(e.champion)}<span class="nm">${esc(e.champion ?? S.R[m.ruleset]?.name ?? '')}</span>${best(m)}
-        <span class="num small" style="margin-left:auto">${e.k != null ? `${e.k}/${e.d}/${e.a}` : ''}</span><span class="small muted">${fmtDate(m.date).split(' ').slice(0, 2).join(' ')}</span></button>`).join('')}</div>` : ''}
+        <span class="num small" style="margin-left:auto">${e.k != null ? `${e.k}/${e.d}/${e.a}` : ''}</span><span class="small muted">${fmtDate(m.date)}</span></button>`).join('')}</div>` : ''}
     ${champs.length ? `<h3>자주 한 챔피언</h3>${champs.map(([c, v]) => wrRow(`${champIcon(c)}${esc(c)}`, v)).join('')}` : ''}
     ${posList.length ? `<h3>포지션별</h3>${posList.map(([k, v]) => wrRow(POS_KO[k], v)).join('')}` : ''}
     ${duo.length ? `<h3>같은 팀일 때 잘 맞는 사람</h3>${duo.map(([q, v]) => wrRow(esc(S.P[q].name), v)).join('')}` : ''}
@@ -473,7 +473,7 @@ document.addEventListener('click', (ev) => {
 });
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'rofl' && ev.target.files.length) pickReplay([...ev.target.files]);
-  if (ev.target.id === 'update' && S.up && ev.target.value) S.up.date = new Date(ev.target.value).toISOString();
+  if (ev.target.id === 'update' && S.up && ev.target.value) S.up.date = new Date(ev.target.value + 'T' + localInput(S.up.date).slice(11)).toISOString(); // 날짜만 바꾸고 시각은 그대로
 });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') $('#sheet').hidden = true; });
 window.addEventListener('hashchange', () => { grabTicket(); $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
