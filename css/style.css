@@ -149,3 +149,20 @@ code { background: var(--layer-2); padding: 1px 6px; border-radius: 6px; font-si
 .cicon { width: 24px; height: 24px; border-radius: 50%; flex: none; vertical-align: middle; background: var(--layer-2); }
 .tbl .cicon { margin-right: 8px; }
 .legal { max-width: 920px; margin: 0 auto; padding: 0 16px 96px; font-size: 11px; line-height: 1.5; color: var(--fg-mute); }
+
+/* 리플레이 · 경기 상세 · 챔피언 통계 */
+.mvp { flex: none; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--layer-2); color: var(--fg-mute); white-space: nowrap; }
+.field { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--stroke); background: var(--bg); color: inherit; font: inherit; font-size: 14px; width: 160px; }
+.bars { display: flex; flex-direction: column; gap: 5px; }
+.barrow { display: grid; grid-template-columns: 130px 1fr 58px; align-items: center; gap: 8px; font-size: 12.5px; }
+.barrow .bn { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.barrow .bn .cicon { width: 20px; height: 20px; }
+.barrow .bv { text-align: right; color: var(--fg-mute); }
+.bar { height: 10px; border-radius: 999px; background: var(--layer-2); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 999px; }
+.bar.blue i { background: var(--blue); }
+.bar.red i { background: var(--red); }
+.grade { display: inline-block; min-width: 24px; text-align: center; font-weight: 800; font-size: 12px; padding: 2px 6px; border-radius: 6px; background: var(--layer-2); }
+.grade.gS { background: var(--carrot); color: #fff; }
+.grade.gA { color: var(--carrot); }
+.tbl tr[data-act]:hover td { background: var(--layer); }

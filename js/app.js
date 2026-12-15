@@ -1,5 +1,8 @@
 // 내전 도우미 — 빌드 없이 돌아가는 정적 앱. 데이터는 data/*.json 에서 읽어요.
-import { POS, POS_KO, tierLabel, computeStats, balance as coreBalance } from './core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, champStats, mvp, balance as coreBalance } from './core.js';
+import { readRofl } from './rofl.js';
+const BOT = 'https://lol-naejeon-bot.jd-compare.workers.dev'; // 리플레이 결과를 받아 기록하는 봇 서버
+const KEY = 'naejeon.key';
 const POOL_KO = { sr: '협곡', aram: '칼바람' };
 const LS = 'naejeon.local.v1';
 
@@ -29,7 +32,8 @@ const S = {
   players: [], matches: [], rulesets: [], local: [],
   P: {}, R: {}, st: {},
   sel: new Set(), rule: 'standard', result: null, opt: 0,
-  pool: 'sr', filter: 'all',
+  pool: 'sr', filter: 'all', rankTab: 'player', minG: 1,
+  up: null, key: localStorage.getItem(KEY) ?? '',
 };
 
 /* ---------- 데이터 ---------- */
@@ -50,6 +54,7 @@ async function loadChampions() {
     const [ver] = await fetch(dd + '/api/versions.json').then((r) => r.json());
     const { data } = await fetch(dd + '/cdn/' + ver + '/data/ko_KR/champion.json').then((r) => r.json());
     S.champ = Object.fromEntries(Object.values(data).map((c) => [c.name, dd + '/cdn/' + ver + '/img/champion/' + c.image.full]));
+    S.champId = Object.fromEntries(Object.values(data).map((c) => [c.id.toLowerCase(), c.name])); // 리플레이 속 영문 이름 → 한글 이름
     render();
   } catch { /* 아이콘 없이 계속 */ }
 }
@@ -72,7 +77,7 @@ function viewTeam() {
   const n = S.sel.size;
   const ok = n >= 2 && n % 2 === 0 && n <= 10 && (rule.method !== 'captain' || n >= 4);
   const hint = n === 0 ? '오늘 참가하는 사람을 골라주세요' : n > 10 ? '최대 10명까지 가능해요' : n % 2 ? '짝수 인원이 필요해요' : n < 10 ? `${n / 2}:${n / 2}로 나눠요 (포지션 배정은 10명일 때만)` : '5:5 준비 완료!';
-  const roster = [...S.players].sort((a, b) => S.st[b.id].score - S.st[a.id].score).map((p) => `
+  const roster = S.players.filter((p) => !p.guest).sort((a, b) => S.st[b.id].score - S.st[a.id].score).map((p) => `
     <button class="pcard ${S.sel.has(p.id) ? 'on' : ''}" data-act="toggle" data-id="${p.id}">
       <span><b>${esc(p.name)}</b><span class="check">✓</span></span>
       <span class="meta">${esc(tierLabel(p))} · ${POS_KO[p.main]}/${POS_KO[p.sub]}</span>
@@ -130,24 +135,103 @@ function resultText() {
   return `${rule.emoji} ${rule.name}\n🟦 블루 (평균 ${Math.round(o.blue.avg)}): ${line(o.blue)}\n🟥 레드 (평균 ${Math.round(o.red.avg)}): ${line(o.red)}`;
 }
 
+/* ---------- 리플레이 올리기 ---------- */
+const riotNorm = (s) => String(s ?? '').toLowerCase().replace(/\s/g, '');
+const findByRiot = (e) => S.players.find((p) => (e.puuid && p.rpuuid === e.puuid) || (p.riotId && riotNorm(p.riotId) === riotNorm(e.riotId)));
+const champName = (id) => S.champId?.[String(id).toLowerCase()] ?? id;
+
+// 리플레이 요약 → 전적 카드와 같은 모양 (미리보기용)
+function upMatch() {
+  const u = S.up, side = (s) => u.sum.players.filter((p) => p.side === s).sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos))
+    .map((p) => ({ ...p, player: findByRiot(p)?.id ?? p.riotId.split('#')[0], unknown: !findByRiot(p), champion: champName(p.champId) }));
+  return { id: 'preview', date: u.date, ruleset: u.rule, winner: u.sum.players.find((p) => p.win)?.side, duration: u.sum.duration, teams: { blue: side('blue'), red: side('red') } };
+}
+
+function uploadCard() {
+  const u = S.up;
+  const pick = `<label class="${btn('sm')}" style="cursor:pointer"><input type="file" id="rofl" accept=".rofl" hidden>${u ? '다른 파일' : '파일 고르기'}</label>`;
+  if (!u) return `<section class="card"><div class="row between"><div><h2>🎬 리플레이 올리기</h2><p class="small muted">.rofl 파일에서 결과표만 읽어요. 파일 자체는 어디에도 올라가지 않아요.</p></div>${pick}</div></section>`;
+  const m = upMatch(), unknown = [...m.teams.blue, ...m.teams.red].filter((e) => e.unknown);
+  return `<section class="card"><div class="row between"><h2>🎬 이 경기를 등록할까요?</h2>${pick}</div>
+    <p class="small muted" style="margin:4px 0 10px">${esc(u.name)}</p>
+    ${matchCard(m, true)}
+    ${unknown.length ? `<p class="small muted" style="margin-top:8px">${badge('미등록', 'carrot')} ${unknown.length}명은 롤 닉네임으로 임시 기록돼요. 나중에 <code>/등록</code> 에 같은 롤닉네임을 넣으면 기록이 이어져요.</p>` : ''}
+    <div class="chips" style="margin-top:12px">${S.rulesets.filter((r) => r.method !== 'captain').map((r) => chip(r.id === u.rule, 'uprule', r.id, `${r.emoji} ${esc(r.name)}`)).join('')}</div>
+    <div class="row" style="margin-top:12px">
+      <input class="field" id="upkey" type="password" placeholder="올리기 암호" value="${esc(S.key)}" autocomplete="off">
+      <span style="flex:1"></span>
+      <button class="${btn('sm')}" data-act="upcancel">취소</button>
+      <button class="${btn('primary sm')}" data-act="upsend" ${u.busy ? 'disabled' : ''}>${u.busy ? '등록 중…' : '등록하기'}</button>
+    </div></section>`;
+}
+
+async function pickReplay(file) {
+  try {
+    const sum = await readRofl(file, file.name);
+    if (sum.players.length % 2 || sum.players.length > 10) throw new Error('5:5 경기가 아니에요');
+    if (!sum.gameId) throw new Error('파일 이름에서 경기 번호를 찾지 못했어요 (KR-숫자.rofl 이름 그대로 올려주세요)');
+    S.up = { sum, name: file.name, date: new Date(file.lastModified || Date.now()).toISOString(), rule: sum.players.every((p) => p.pos) ? 'standard' : (S.R.aram ? 'aram' : 'standard') };
+  } catch (e) { S.up = null; toast(e.message); }
+  render();
+}
+
+async function sendReplay() {
+  const u = S.up;
+  if (!S.key) return toast('올리기 암호를 입력해 주세요');
+  u.busy = true; render();
+  try {
+    const players = u.sum.players.map(({ champId, ...p }) => ({ ...p, champion: champName(champId) }));
+    const r = await fetch(BOT + '/replay', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key: S.key, match: { gameId: u.sum.gameId, date: u.date, duration: u.sum.duration, ruleset: u.rule, players } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error ?? `등록 실패 (${r.status})`);
+    localStorage.setItem(KEY, S.key);
+    // 사이트 데이터는 1~2분 뒤에 갱신되니, 지금 화면에는 바로 넣어서 보여줘요.
+    for (const p of j.players) { const i = S.players.findIndex((x) => x.id === p.id); if (i < 0) S.players.push(p); else S.players[i] = p; }
+    S.P = Object.fromEntries(S.players.map((p) => [p.id, p]));
+    S.matches = [...S.matches.filter((x) => x.id !== j.match.id), j.match];
+    S.up = null; compute();
+    toast(j.merged ? '승패 버튼으로 기록한 경기에 상세 기록을 채웠어요' : '경기를 등록했어요');
+  } catch (e) { u.busy = false; toast(e.message === 'Failed to fetch' ? '봇 서버에 연결하지 못했어요' : e.message); }
+  render();
+}
+
 /* ---------- 화면: 전적 ---------- */
+const MVP_ICON = { dmg: '🗡️', tank: '🛡️', care: '💚' };
+function matchCard(m, preview = false) {
+  const r = S.R[m.ruleset], best = mvp(m);
+  const tags = (id) => Object.entries(best).filter(([, v]) => v === id).map(([k]) => `<span class="mvp" title="${MVP_KO[k]} 1등">${MVP_ICON[k]}${MVP_KO[k]}</span>`).join('');
+  const team = (side, nm) => {
+    const win = m.winner === side;
+    return `<div class="team ${side} ${win ? '' : 'lose'}"><h3><span>${nm} ${win ? '승리 🎉' : '패배'}</span></h3><ul>${m.teams[side].map((e) => `
+      <li>${posTag(null, e.pos)}<span class="nm">${esc(S.P[e.player]?.name ?? e.player)}</span>${e.unknown || S.P[e.player]?.guest ? '<span class="mvp">미등록</span>' : ''}${tags(e.player)}${champIcon(e.champion)}<span class="champ">${esc(e.champion ?? '')}</span>${e.k != null ? `<span class="kda num">${e.k}/${e.d}/${e.a}</span>` : ''}</li>`).join('')}</ul></div>`;
+  };
+  const body = `<div class="match-head">${badge(`${r ? `${r.emoji} ${esc(r.name)}` : esc(m.ruleset)}`, 'carrot')}<span>${fmtDate(m.date)}</span>${m.duration ? `<span>· ${Math.round(m.duration / 60)}분</span>` : ''}
+      ${r && !r.pool ? badge('통계 제외') : ''}${m.source === 'local' ? badge('내 브라우저에만 저장', 'green') : ''}
+      ${!preview && m.teams.blue[0]?.dmg != null ? `<span style="flex:1"></span><button class="${btn('sm')}" data-act="match" data-id="${m.id}">자세히</button>` : ''}</div>
+    <div class="vs">${team('blue', '블루')}${team('red', '레드')}</div>`;
+  return preview ? `<div class="match" style="padding:0">${body}</div>` : `<section class="card match">${body}</section>`;
+}
+
+// 경기 상세: 딜량 · 받은 피해 막대와 수치 표
+function matchSheet(id) {
+  const m = allMatches().find((x) => x.id === id), r = S.R[m.ruleset];
+  const all = ['blue', 'red'].flatMap((side) => m.teams[side].map((e) => ({ ...e, side })));
+  const bars = (key, title) => { const max = Math.max(1, ...all.map((e) => e[key] ?? 0));
+    return `<h3>${title}</h3><div class="bars">${all.map((e) => `<div class="barrow"><span class="bn">${champIcon(e.champion)}${esc(S.P[e.player]?.name ?? e.player)}</span><span class="bar ${e.side}"><i style="width:${Math.round(((e[key] ?? 0) / max) * 100)}%"></i></span><span class="num bv">${(e[key] ?? 0).toLocaleString()}</span></div>`).join('')}</div>`; };
+  return `<h2>${r ? `${r.emoji} ${esc(r.name)}` : ''}</h2>
+    <p class="small muted" style="margin-top:4px">${fmtDate(m.date)} · ${Math.round(m.duration / 60)}분 · ${m.winner === 'blue' ? '블루' : '레드'} 승리</p>
+    ${bars('dmg', '🗡️ 챔피언에게 준 피해')}${bars('taken', '🛡️ 받은 피해')}${all.some((e) => e.heal) ? bars('heal', '💚 아군 회복 · 보호막') : ''}
+    <h3>그 밖의 기록</h3><table class="tbl"><tr class="muted small"><td>선수</td><td>KDA</td><td>CS</td><td>골드</td><td>시야</td></tr>${all.map((e) => `<tr><td>${champIcon(e.champion)}${esc(S.P[e.player]?.name ?? e.player)}</td><td class="num">${e.k}/${e.d}/${e.a}</td><td class="num">${e.cs}</td><td class="num">${(e.gold / 1000).toFixed(1)}k</td><td class="num">${e.vision}</td></tr>`).join('')}</table>`;
+}
+
 const fmtDate = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 function viewMatches() {
   const list = allMatches().reverse().filter((m) => S.filter === 'all' || m.ruleset === S.filter);
-  const card = (m) => {
-    const r = S.R[m.ruleset];
-    const team = (side, nm) => {
-      const win = m.winner === side;
-      return `<div class="team ${side} ${win ? '' : 'lose'}"><h3><span>${nm} ${win ? '승리 🎉' : '패배'}</span></h3><ul>${m.teams[side].map((e) => `
-        <li>${posTag(null, e.pos)}<span class="nm">${esc(S.P[e.player]?.name ?? e.player)}</span>${champIcon(e.champion)}<span class="champ">${esc(e.champion ?? '')}</span>${e.k != null ? `<span class="kda num">${e.k}/${e.d}/${e.a}</span>` : ''}</li>`).join('')}</ul></div>`;
-    };
-    return `<section class="card match">
-      <div class="match-head">${badge(`${r ? `${r.emoji} ${esc(r.name)}` : esc(m.ruleset)}`, 'carrot')}<span>${fmtDate(m.date)}</span>${m.duration ? `<span>· ${Math.round(m.duration / 60)}분</span>` : ''}
-        ${r && !r.pool ? badge('통계 제외') : ''}${m.source === 'local' ? badge('내 브라우저에만 저장', 'green') : ''}</div>
-      <div class="vs">${team('blue', '블루')}${team('red', '레드')}</div></section>`;
-  };
+  const card = (m) => matchCard(m);
   return `${sampleBanner()}
+  ${uploadCard()}
   <div class="chips">${chip(S.filter === 'all', 'filter', `all`, `전체`)}${S.rulesets.map((r) => `${chip(S.filter === r.id, 'filter', `${r.id}`, `${r.emoji} ${esc(r.name)}`)}`).join('')}</div>
   ${S.local.length ? `<section class="card"><div class="row between"><span class="small">팀 짜기에서 직접 기록한 경기 <b>${S.local.length}</b>개는 이 브라우저에만 있어요.</span><span class="row"><button class="${btn('sm')}" data-act="export">JSON 내보내기</button><button class="${btn('sm')}" data-act="wipe">지우기</button></span></div></section>` : ''}
   ${list.length ? list.map(card).join('') : '<p class="empty">아직 기록된 경기가 없어요</p>'}`;
@@ -156,12 +240,16 @@ function viewMatches() {
 /* ---------- 화면: 랭킹 ---------- */
 function viewRank() {
   const pool = S.pool;
+  const head = `${sampleBanner()}
+  <div class="row between"><div class="chips">${chip(S.rankTab === 'player', 'ranktab', 'player', '선수')}${chip(S.rankTab === 'champ', 'ranktab', 'champ', '챔피언')}</div>
+    <div class="chips">${Object.entries(POOL_KO).map(([k, v]) => `${chip(pool === k, 'pool', `${k}`, `${v}`)}`).join('')}</div></div>`;
+  if (S.rankTab === 'champ') return head + viewChamps(pool);
   const rows = [...S.players].sort((a, b) => { const x = S.st[a.id].pg[pool], y = S.st[b.id].pg[pool]; return y.w - x.w || pct(y.w, y.g) - pct(x.w, x.g) || x.g - y.g; }).map((p, i) => {
     const x = S.st[p.id], g = x.pg[pool];
     return `<button class="rrow" data-act="player" data-id="${p.id}">
       <span class="no">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span>
       <span class="who"><b>${esc(p.name)}</b> ${badge(`${esc(tierLabel(p))}`)}
-        <span class="meta num"><span>${POS_KO[p.main]}</span><span>${g.g ? `${g.w}승 ${g.g - g.w}패 · ${pct(g.w, g.g)}%` : '기록 없음'}</span><span class="form">${x.form.slice(-5).map((w) => `<i class="${w ? 'w' : ''}"></i>`).join('')}</span></span></span>
+        <span class="meta num"><span>${POS_KO[p.main] ?? '미등록'}</span><span>${g.g ? `${g.w}승 ${g.g - g.w}패 · ${pct(g.w, g.g)}%` : '기록 없음'}</span><span class="form">${x.form.slice(-5).map((w) => `<i class="${w ? 'w' : ''}"></i>`).join('')}</span></span></span>
       <span class="score num"><b>${g.w}승</b><div class="small muted">${g.g}판</div></span>
     </button>`;
   }).join('');
@@ -178,14 +266,34 @@ function viewRank() {
   const fun = [
     duos[0] && ['💞 찰떡 듀오', `${esc(duos[0].a.name)} + ${esc(duos[0].b.name)}`, `${duos[0].g}판 ${pct(duos[0].w, duos[0].g)}%`],
     hot && streak(hot) >= 2 && ['🔥 연승 중', esc(hot.name), `${streak(hot)}연승`],
-    kd && ['🗡️ KDA 1위', esc(kd.name), kda(S.st[kd.id])],
+    kd && ['⚔️ KDA 1위', esc(kd.name), kda(S.st[kd.id])],
+    ...Object.keys(MVP_KO).map((k) => { const p = top((x) => S.st[x.id].mvp[k]); return p && S.st[p.id].mvp[k] ? [`${MVP_ICON[k]} ${MVP_KO[k]} 1등 최다`, esc(p.name), `${S.st[p.id].mvp[k]}회`] : null; }),
+    (() => { const p = top((x) => S.st[x.id].penta); return p && S.st[p.id].penta ? ['🖐️ 펜타킬', esc(p.name), `${S.st[p.id].penta}회`] : null; })(),
     most && ['🏃 개근상', esc(most.name), `${S.st[most.id].g}판`],
   ].filter(Boolean);
 
-  return `${sampleBanner()}
-  <div class="chips">${Object.entries(POOL_KO).map(([k, v]) => `${chip(pool === k, 'pool', `${k}`, `${v}`)}`).join('')}</div>
+  return `${head}
   <section class="card"><div class="rank">${rows}</div></section>
   ${fun.length ? `<section class="card"><h2>이런 기록도 있어요</h2><table class="tbl" style="margin-top:8px">${fun.map(([t, who, v]) => `<tr><td>${t}</td><td><b>${who}</b></td><td class="num muted">${v}</td></tr>`).join('')}</table></section>` : ''}`;
+}
+
+// 챔피언 통계: 표본이 적을 때 승률이 튀지 않게 살짝 눌러서 등급을 매겨요.
+const grade = (c) => { const s = (c.w + 2) / (c.g + 4); return s >= 0.6 ? 'S' : s >= 0.53 ? 'A' : s >= 0.47 ? 'B' : 'C'; };
+function viewChamps(pool) {
+  const { games, champs } = champStats(allMatches(), S.R, pool);
+  const list = Object.entries(champs).filter(([, c]) => c.g >= S.minG).sort((a, b) => (b[1].w + 2) / (b[1].g + 4) - (a[1].w + 2) / (a[1].g + 4) || b[1].g - a[1].g);
+  const rows = list.map(([name, c], i) => `<tr data-act="champ" data-id="${esc(name)}" style="cursor:pointer"><td><span class="muted num" style="display:inline-block;width:26px">${i + 1}</span>${champIcon(name)}<b>${esc(name)}</b></td>
+    <td><span class="grade g${grade(c)}">${grade(c)}</span></td><td class="num"><b>${pct(c.w, c.g)}%</b></td><td class="num">${pct(c.g, games)}%</td><td class="num">${c.g}판<div class="small muted">${c.w}승 ${c.g - c.w}패</div></td></tr>`).join('');
+  return `<section class="card"><div class="row between"><h2>챔피언 통계 <span class="small muted">경기 ${games}판 · 챔피언 ${Object.keys(champs).length}개</span></h2>
+      <div class="chips">${[[1, '전체'], [3, '3판 이상'], [5, '5판 이상']].map(([n, l]) => chip(S.minG === n, 'ming', n, l)).join('')}</div></div>
+    ${list.length ? `<table class="tbl" style="margin-top:10px"><tr class="muted small"><td>챔피언</td><td>등급</td><td>승률</td><td>픽률</td><td>판수</td></tr>${rows}</table>` : '<p class="empty">조건에 맞는 챔피언 기록이 없어요</p>'}</section>`;
+}
+function champSheet(name) {
+  const c = champStats(allMatches(), S.R, S.pool).champs[name];
+  const by = Object.entries(c.by).sort((a, b) => b[1].g - a[1].g || b[1].w - a[1].w);
+  return `<h2>${champIcon(name)} ${esc(name)}</h2>
+    <div class="kpis num"><div class="kpi"><b>${grade(c)}</b><span>등급</span></div><div class="kpi"><b>${c.g}</b><span>판수</span></div><div class="kpi"><b>${pct(c.w, c.g)}%</b><span>${c.w}승 ${c.g - c.w}패</span></div><div class="kpi"><b>${c.kg ? ((c.k + c.a) / Math.max(1, c.d)).toFixed(2) : '-'}</b><span>KDA</span></div></div>
+    <h3>누가 했나요</h3><table class="tbl">${by.map(([id, v]) => `<tr><td>${esc(S.P[id]?.name ?? id)}</td><td class="num">${v.g}판</td><td class="num">${v.w}승 ${v.g - v.w}패</td><td class="num"><b>${pct(v.w, v.g)}%</b></td></tr>`).join('')}</table>`;
 }
 
 function playerSheet(id) {
@@ -194,7 +302,8 @@ function playerSheet(id) {
   const duo = Object.entries(x.duo).filter(([, v]) => v.g >= 3).sort((a, b) => b[1].w / b[1].g - a[1].w / a[1].g);
   const duoObj = Object.fromEntries([...duo.slice(0, 3), ...(duo.length > 4 ? [duo.at(-1)] : [])]);
   return `<h2>${esc(p.name)}</h2>
-    <p class="row" style="margin-top:6px">${badge(`${esc(tierLabel(p))}`, 'carrot')}${badge(`주 ${POS_KO[p.main]}`)}${badge(`부 ${POS_KO[p.sub]}`)}</p>
+    <p class="row" style="margin-top:6px">${badge(`${esc(tierLabel(p))}`, 'carrot')}${p.guest ? '' : `${badge(`주 ${POS_KO[p.main]}`)}${badge(`부 ${POS_KO[p.sub]}`)}`}</p>
+    ${p.guest ? `<p class="small muted" style="margin-top:8px">리플레이로만 기록된 선수예요 (${esc(p.riotId)}). 디스코드에서 <code>/등록</code> 에 같은 롤닉네임을 넣으면 정식 선수가 돼요.</p>` : ''}
     ${p.champs?.length ? `<p class="row small" style="margin-top:10px"><span class="muted">주 챔피언</span>${p.champs.map((c) => `<span class="row" style="gap:4px">${champIcon(c)}${esc(c)}</span>`).join('')}</p>` : ''}
     <div class="kpis num">
       <div class="kpi"><b>${esc(tierLabel(p))}</b><span>티어</span></div>
@@ -202,6 +311,7 @@ function playerSheet(id) {
       <div class="kpi"><b>${pct(x.w, x.g)}%</b><span>${x.w}승 ${x.g - x.w}패</span></div>
       <div class="kpi"><b>${kda(x)}</b><span>KDA</span></div>
     </div>
+    ${x.dg ? `<p class="row small" style="margin-top:12px">${badge(`평균 딜량 ${Math.round(x.dmg / x.dg).toLocaleString()}`)}${Object.keys(MVP_KO).filter((k) => x.mvp[k]).map((k) => badge(`${MVP_ICON[k]} ${MVP_KO[k]} 1등 ${x.mvp[k]}회`, 'green')).join('')}${x.quadra ? badge(`쿼드라킬 ${x.quadra}회`, 'blue') : ''}${x.penta ? badge(`🖐️ 펜타킬 ${x.penta}회`, 'carrot') : ''}</p>` : ''}
     ${Object.keys(x.pos).length ? `<h3>포지션별</h3><table class="tbl">${rows(x.pos, (k) => POS_KO[k], 5)}</table>` : ''}
     ${Object.keys(x.champ).length ? `<h3>자주 한 챔피언</h3><table class="tbl">${rows(x.champ, (k) => k, 5, champIcon)}</table>` : ''}
     ${duo.length ? `<h3>같은 팀일 때</h3><table class="tbl">${rows(duoObj, (k) => S.P[k].name, 4)}</table>` : ''}
@@ -248,6 +358,13 @@ const ACT = {
   },
   filter: (id) => { S.filter = id; },
   pool: (id) => { S.pool = id; },
+  ranktab: (id) => { S.rankTab = id; },
+  ming: (id) => { S.minG = +id; },
+  champ: (id) => { $('#sheet-content').innerHTML = champSheet(id); $('#sheet').hidden = false; return false; },
+  match: (id) => { $('#sheet-content').innerHTML = matchSheet(id); $('#sheet').hidden = false; return false; },
+  uprule: (id) => { S.up.rule = id; },
+  upcancel: () => { S.up = null; },
+  upsend: () => { sendReplay(); return false; },
   player: (id) => { $('#sheet-content').innerHTML = playerSheet(id); $('#sheet').hidden = false; return false; },
   export: () => {
     const a = document.createElement('a');
@@ -266,6 +383,8 @@ document.addEventListener('click', (ev) => {
   render();
   if (typeof after === 'function') after();
 });
+document.addEventListener('change', (ev) => { if (ev.target.id === 'rofl' && ev.target.files[0]) pickReplay(ev.target.files[0]); });
+document.addEventListener('input', (ev) => { if (ev.target.id === 'upkey') S.key = ev.target.value; });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') $('#sheet').hidden = true; });
 window.addEventListener('hashchange', () => { $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
 

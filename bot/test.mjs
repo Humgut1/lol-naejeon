@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import worker from './src/index.js';
+import { POS } from '../js/core.js';
 
 const { publicKey, privateKey } = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -118,6 +119,67 @@ await reg([{ name: '롤닉네임', value: '태그없음' }, { name: '티어', va
 assert.match(patches.at(-1).content, /등록 완료[\s\S]*자동 조회 실패/);
 await reg([], '9992');
 assert.match(patches.at(-1).content, /티어를 알 수 없어요/);
+
+// 모집: 참가 · 대기 · 취소 · 노쇼 빼기 · 팀 짜기
+const press = (custom_id, message, uid, values) => send({ type: 3, data: { custom_id, ...(values ? { values } : {}) }, message, member: { user: { id: uid, username: 'u' + uid } } });
+r = await send({ type: 2, data: { name: '모집', options: [{ name: '시간', value: '오늘 <@1> 10시' }] } });
+assert.match(r.data.content, /내전 모집\*\* · 오늘 1 10시 · ⚔️ 일반 내전\n\n\*\*참가 1\/10\*\*\n1\. <@1000>/);
+let board = { id: '777', content: r.data.content };
+for (let n = 1; n < 10; n++) { r = await press('j|standard', board, String(1000 + n)); assert.equal(r.type, 7); board = { id: '777', content: r.data.content }; }
+assert.match(board.content, /참가 10\/10/);
+r = await press('j|standard', board, '1003'); assert.match(r.data.content, /이미 참가/);
+r = await press('j|standard', board, '4242'); assert.match(r.data.content, /등록/);
+r = await press('j|standard', board, '8888'); assert.match(r.data.content, /대기 1명\*\*\n1\. <@8888>/); board = { id: '777', content: r.data.content };
+const nPatch = patches.length;
+r = await press('k|standard', board, '1000', ['1002']); board = { id: '777', content: r.data.content };
+assert.match(board.content, /참가 10\/10/); assert.doesNotMatch(board.content, /1002|대기/);
+await Promise.all(pending.splice(0));
+assert.deepEqual(patches.at(-1).allowed_mentions, { users: ['8888'] }); assert.equal(patches.length, nPatch + 1);
+r = await press('l|standard', board, '1002'); assert.match(r.data.content, /명단에 없는/);
+r = await press('l|standard', board, '1001'); board = { id: '777', content: r.data.content }; assert.match(board.content, /참가 9\/10/);
+r = await press('go|standard', board, '1000'); assert.match(r.data.content, /짝수/);
+r = await press('j|standard', board, '1001'); board = { id: '777', content: r.data.content };
+r = await press('go|standard', board, '1000'); assert.equal(r.type, 4); assert.match(r.data.content, /🟦 \*\*블루/); assert.match(r.data.content, /자동/);
+console.log(board.content);
+
+// 리플레이 등록
+const post = async (body, e = env) => { const res = await worker.fetch(new Request('https://bot.test/replay', { method: 'POST', headers: { origin: 'http://localhost:4173', 'content-type': 'application/json' }, body: JSON.stringify(body) }), e, ctx); return { status: res.status, cors: res.headers.get('access-control-allow-origin'), ...(await res.json()) }; };
+const roster = JSON.parse(files.players.text);
+const nine = roster.filter((p) => p.discordId).slice(0, 9).map((p, n) => ({ ...p, riotId: p.riotId ?? `테스트${n}#KR1` }));
+files.players.text = JSON.stringify(roster.map((p) => nine.find((t) => t.id === p.id) ?? p));
+const replayPlayers = [...nine.map((p) => p.riotId.toUpperCase()), '처음 온 사람#KR1'].map((riotId, n) => ({ side: n < 5 ? 'blue' : 'red', win: n >= 5, pos: POS[n % 5], champion: '아리', riotId, puuid: `00000000-0000-0000-0000-00000000000${n}`,
+  k: n, d: 2, a: 3, dmg: 10000 + n * 1000, taken: 30000 - n * 1000, heal: n === 4 ? 5000 : 0, cs: 100, gold: 9000, vision: 20, multi: n === 9 ? 5 : 1 }));
+const replayM = { gameId: '8504026696', date: new Date().toISOString(), duration: 1740, ruleset: 'standard', players: replayPlayers };
+assert.equal((await post({ key: 'pw', match: replayM })).status, 503);
+env.UPLOAD_KEY = 'pw'; env.RESULT_WEBHOOK = 'https://discord.com/api/webhooks/1/x';
+assert.equal((await post({ key: 'nope', match: replayM })).status, 401);
+assert.equal((await post({ key: 'pw', match: { ...replayM, players: replayPlayers.slice(1) } })).status, 400);
+assert.equal((await post({ key: 'pw', match: { ...replayM, players: replayPlayers.map((p) => ({ ...p, win: true })) } })).status, 400);
+const nBefore = JSON.parse(files.matches.text).length;
+let upRes = await post({ key: 'pw', match: replayM });
+assert.equal(upRes.status, 200, upRes.error); assert.equal(upRes.cors, 'http://localhost:4173'); assert.deepEqual(upRes.added, ['처음 온 사람']);
+await Promise.all(pending.splice(0));
+console.log(patches.at(-1).content);
+assert.match(patches.at(-1).content, /레드 승리 🎉[\s\S]*처음 온 사람\*\* 아리 9\/2\/3 · 🗡️딜량/);
+let savedM = JSON.parse(files.matches.text), lastM = savedM.at(-1), guestP = JSON.parse(files.players.text).at(-1);
+assert.equal(savedM.length, nBefore + 1); assert.deepEqual([lastM.id, lastM.winner, lastM.source, lastM.teams.red[4].multi], ['r8504026696', 'red', 'replay', 5]);
+assert.deepEqual([guestP.guest, guestP.riotId, guestP.rpuuid.at(-1)], [true, '처음 온 사람#KR1', '9']);
+assert.equal((await post({ key: 'pw', match: replayM })).status, 409);
+// 미등록으로 들어온 사람이 나중에 /등록 하면 같은 기록을 이어받아요
+env.RIOT_API_KEY = ''; await reg([{ name: '롤닉네임', value: '처음 온 사람#kr1' }, { name: '티어', value: '골드' }], '6161'); env.RIOT_API_KEY = 'riot-key';
+const merged = JSON.parse(files.players.text);
+assert.deepEqual([merged.at(-1).id, merged.at(-1).discordId, merged.at(-1).guest, merged.at(-1).tier], [guestP.id, '6161', undefined, '골드']);
+
+// 같은 10명으로 승패 버튼을 먼저 눌러둔 경기가 있으면 리플레이가 거기에 합쳐져요
+const ms2 = JSON.parse(files.matches.text), ids2 = [...lastM.teams.red, ...lastM.teams.blue].map((e) => ({ player: e.player }));
+ms2.push({ id: 'd555', date: new Date().toISOString(), ruleset: 'offrole', winner: 'blue', teams: { blue: ids2.slice(0, 5), red: ids2.slice(5) }, source: 'discord' });
+files.matches.text = JSON.stringify(ms2);
+upRes = await post({ key: 'pw', match: { ...replayM, gameId: '8504026697' } });
+assert.equal(upRes.status, 200, upRes.error); assert.equal(upRes.merged, true);
+const mergedM = JSON.parse(files.matches.text).at(-1);
+assert.deepEqual([mergedM.id, mergedM.ruleset, mergedM.winner, mergedM.replayId, mergedM.teams.blue[0].dmg, JSON.parse(files.matches.text).length], ['d555', 'offrole', 'red', '8504026697', 10000, ms2.length]);
+assert.equal((await post({ key: 'pw', match: { ...replayM, gameId: '8504026697' } })).status, 409);
+await Promise.all(pending.splice(0));
 
 r = await send({ type: 2, data: { name: '랭킹' } });
 assert.match(r.data.content, /🥇/);

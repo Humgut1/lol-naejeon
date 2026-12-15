@@ -5,6 +5,9 @@ export function buildCommands(rulesets) {
   return [
     { name: '내전', description: '참가자를 골라 팀을 짜요', options: [
       { type: 3, name: '룰', description: '어떤 룰로 할까요? (기본: 일반 내전)', choices: rulesets.map((r) => ({ name: `${r.emoji} ${r.name}`, value: r.id })) }] },
+    { name: '모집', description: '내전 참가자를 모아요 (선착순 10명, 나머지는 대기)', options: [
+      { type: 3, name: '시간', description: '예: 오늘 10시' },
+      { type: 3, name: '룰', description: '어떤 룰로 할까요? (기본: 일반 내전)', choices: rulesets.map((r) => ({ name: `${r.emoji} ${r.name}`, value: r.id })) }] },
     { name: '등록', description: '내전 선수로 등록하거나 정보를 수정해요', options: [
       { type: 3, name: '주포지션', description: '주 포지션', required: true, choices: POSC },
       { type: 3, name: '부포지션', description: '부 포지션', required: true, choices: POSC },

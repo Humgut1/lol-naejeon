@@ -2,7 +2,7 @@
 // 데이터는 GitHub 저장소의 data/*.json 이 원본이고, 봇은 거기에 커밋만 해요.
 import { verifyKey } from 'discord-interactions';
 import { buildCommands } from './commands.js';
-import { POS, POS_KO, tierLabel, computeStats, balance } from '../../js/core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp } from '../../js/core.js';
 
 const EPHEMERAL = 64;
 const json = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
@@ -102,9 +102,12 @@ async function doRegister(i, env) {
   if (!tier) return `티어를 알 수 없어요. \`티어\` 칸을 직접 골라주세요.${riot ? ' (이번 시즌 랭크 기록이 없어요)' : ''}${note}`;
   const division = opt(i, '티어') ? null : riot?.division ?? null;
   const { data: players, sha } = await read(env, 'players');
-  let p = players.find((x) => x.discordId === target);
-  const isNew = !p;
-  if (isNew) {
+  // 리플레이로 먼저 만들어진 임시 선수(미등록)가 같은 롤닉네임이면 그 기록을 그대로 이어받아요.
+  const rid = riotNorm(riot?.riotId ?? riotId);
+  let p = players.find((x) => x.discordId === target) ?? (rid ? players.find((x) => x.guest && riotNorm(x.riotId) === rid) : undefined);
+  const isNew = !p || !!p.guest;
+  if (p?.guest) { p.discordId = target; delete p.guest; }
+  if (!p) {
     const next = Math.max(0, ...players.map((x) => +String(x.id).replace(/\D/g, '') || 0)) + 1;
     p = { id: 'p' + String(next).padStart(2, '0'), discordId: target };
     players.push(p);
@@ -144,6 +147,159 @@ async function championNames() {
   const [ver] = await fetch(`${dd}/api/versions.json`).then((r) => r.json());
   const { data } = await fetch(`${dd}/cdn/${ver}/data/ko_KR/champion.json`).then((r) => r.json());
   return Object.fromEntries(Object.values(data).map((c) => [c.key, c.name]));
+}
+
+/* ---------- 모집: 참가 · 취소 · 대기 명단 ---------- */
+// 명단은 모집 메시지 본문에 <@아이디> 순서대로 적혀 있고, 버튼을 누를 때마다 그걸 읽어서 다시 써요 (따로 저장하는 곳이 없어요).
+const CAP = 10;
+const recruitIds = (i) => [...i.message.content.split('\n\n**참가')[1]?.matchAll(/<@(\d+)>/g) ?? []].map((m) => m[1]);
+const recruitHead = (i) => i.message.content.split('\n\n**참가')[0];
+
+function recruitMessage(head, ruleId, ids) {
+  const main = ids.slice(0, CAP), wait = ids.slice(CAP);
+  const list = (a, from) => a.map((d, n) => `${from + n}. <@${d}>`).join('\n');
+  return {
+    content: `${head}\n\n**참가 ${main.length}/${CAP}**\n${list(main, 1) || '아직 아무도 없어요'}${wait.length ? `\n\n**대기 ${wait.length}명**\n${list(wait, 1)}` : ''}`,
+    components: [
+      row(btn('참가', `j|${ruleId}`, 3), btn('취소', `l|${ruleId}`), btn('팀 짜기', `go|${ruleId}`, 1)),
+      row({ type: 5, custom_id: `k|${ruleId}`, placeholder: '안 온 사람 빼기 (노쇼)', min_values: 1, max_values: 5 }),
+    ],
+    allowed_mentions: { parse: [] },
+  };
+}
+const registered = async (env) => new Set((await read(env, 'players')).data.map((p) => p.discordId).filter(Boolean));
+const actor = (i) => (i.member?.user ?? i.user).id;
+
+async function cmdRecruit(i, env) {
+  const ruleId = opt(i, '룰') ?? 'standard';
+  const [reg, rules] = await Promise.all([registered(env), read(env, 'rulesets')]);
+  const rule = rules.data.find((r) => r.id === ruleId);
+  if (!rule) return whisper('없는 룰이에요.');
+  const when = String(opt(i, '시간') ?? '').replace(/[<>@\n*`]/g, '').trim().slice(0, 30);
+  const head = `📣 **내전 모집**${when ? ` · ${when}` : ''} · ${rule.emoji} ${rule.name}`;
+  return json({ type: 4, data: recruitMessage(head, ruleId, reg.has(actor(i)) ? [actor(i)] : []) });
+}
+
+// 대기에서 참가로 올라온 사람에게는 알림(멘션)을 보내요.
+function notifyPromoted(i, ctx, before, after) {
+  const up = after.slice(0, CAP).filter((d) => before.indexOf(d) >= CAP);
+  if (!up.length) return;
+  ctx.waitUntil((async () => {
+    await new Promise((r) => setTimeout(r, 800)); // 먼저 보낸 응답이 도착한 뒤에
+    await fetch(`https://discord.com/api/v10/webhooks/${i.application_id}/${i.token}`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ content: `${up.map((d) => `<@${d}>`).join(' ')} 자리가 나서 참가 명단으로 올라왔어요!`, allowed_mentions: { users: up } }) });
+  })());
+}
+
+async function onJoin(i, env, ruleId) {
+  const who = actor(i), ids = recruitIds(i);
+  if (ids.includes(who)) return whisper(ids.indexOf(who) < CAP ? '이미 참가 명단에 있어요.' : '이미 대기 명단에 있어요.');
+  if (!(await registered(env)).has(who)) return whisper('아직 등록하지 않았어요. `/등록` 을 먼저 하고 다시 눌러주세요.');
+  return json({ type: 7, data: recruitMessage(recruitHead(i), ruleId, [...ids, who]) });
+}
+
+function onLeave(i, ctx, ruleId, gone) {
+  const ids = recruitIds(i), next = ids.filter((d) => !gone.includes(d));
+  if (next.length === ids.length) return whisper('명단에 없는 사람이에요.');
+  notifyPromoted(i, ctx, ids, next);
+  return json({ type: 7, data: recruitMessage(recruitHead(i), ruleId, next) });
+}
+
+async function onGo(i, env, ruleId) {
+  const ids = recruitIds(i).slice(0, CAP);
+  if (ids.length < 2 || ids.length % 2) return whisper(`짝수 인원이 필요해요 (지금 ${ids.length}명).`);
+  const all = await loadAll(env);
+  if (all.R[ruleId]?.method === 'captain' && ids.length < 4) return whisper('팀장 드래프트는 4명 이상이어야 해요.');
+  const byDiscord = Object.fromEntries(all.players.filter((p) => p.discordId).map((p) => [p.discordId, p]));
+  const missing = ids.filter((d) => !byDiscord[d]);
+  if (missing.length) return whisper(`등록 정보를 찾지 못한 사람이 있어요: ${missing.map((d) => `<@${d}>`).join(' ')}`);
+  return json({ type: 4, data: makeTeams(all, ruleId, ids.map((d) => byDiscord[d].id), 0) });
+}
+
+/* ---------- 리플레이 등록 (사이트에서 결과 요약만 보내요) ---------- */
+const riotNorm = (s) => String(s ?? '').toLowerCase().replace(/\s/g, '');
+const toKst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19) + '+09:00';
+
+function cleanReplay(m, R) {
+  const bad = (why) => { throw new Error(why); };
+  if (!m || typeof m !== 'object' || !Array.isArray(m.players)) bad('형식이 맞지 않아요');
+  if (!R[m.ruleset]) bad('없는 룰이에요');
+  if (!/^\d{6,12}$/.test(String(m.gameId ?? ''))) bad('파일 이름에서 경기 번호를 찾지 못했어요 (KR-숫자.rofl 이름 그대로 올려주세요)');
+  const num = (v, max) => { const x = Math.round(+v); return Number.isFinite(x) && x >= 0 && x <= max ? x : bad('수치가 이상해요'); };
+  const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
+  const players = m.players.map((p) => ({
+    side: p.side === 'blue' || p.side === 'red' ? p.side : bad('팀 정보가 없어요'), win: p.win === true,
+    pos: POS.includes(p.pos) ? p.pos : null, champion: str(p.champion, 24), riotId: str(p.riotId, 40) || bad('닉네임이 없는 선수가 있어요'),
+    puuid: /^[0-9a-f-]{36}$/.test(p.puuid ?? '') ? p.puuid : null,
+    k: num(p.k, 200), d: num(p.d, 200), a: num(p.a, 300), dmg: num(p.dmg, 5e6), taken: num(p.taken, 5e6), heal: num(p.heal, 5e6),
+    cs: num(p.cs, 5000), gold: num(p.gold, 5e5), vision: num(p.vision, 1000), multi: num(p.multi, 5),
+  }));
+  const blue = players.filter((p) => p.side === 'blue'), red = players.filter((p) => p.side === 'red');
+  if (players.length < 2 || players.length > 10 || blue.length !== red.length) bad('양 팀 인원이 같아야 해요');
+  const bw = blue.every((p) => p.win), rw = red.every((p) => p.win);
+  if (bw === rw || blue.some((p) => p.win !== bw) || red.some((p) => p.win !== rw)) bad('승패 정보가 이상해요');
+  if (new Set(players.map((p) => riotNorm(p.riotId))).size !== players.length) bad('같은 선수가 두 번 들어 있어요');
+  const t = Date.parse(m.date), now = Date.now();
+  return { gameId: String(m.gameId), ruleset: m.ruleset, winner: bw ? 'blue' : 'red', duration: num(m.duration, 4 * 3600),
+    date: toKst(Number.isFinite(t) && t < now + 864e5 && t > now - 5 * 365 * 864e5 ? t : now), players };
+}
+
+function resultCard(env, rule, m, P) {
+  const best = mvp(m), tag = (id) => Object.entries(best).filter(([, v]) => v === id).map(([k]) => ` · ${{ dmg: '🗡️', tank: '🛡️', care: '💚' }[k]}${MVP_KO[k]}`).join('');
+  const line = (side) => m.teams[side].map((e) => `${e.pos ? `\`${POS_KO[e.pos]}\` ` : ''}**${P[e.player]?.name ?? e.player}** ${e.champion} ${e.k}/${e.d}/${e.a}${tag(e.player)}`).join('\n');
+  const won = (side) => (m.winner === side ? ' 승리 🎉' : '');
+  return `🏆 **${rule.emoji} ${rule.name}** 결과 · ${Math.round(m.duration / 60)}분\n\n🟦 **블루${won('blue')}**\n${line('blue')}\n\n🟥 **레드${won('red')}**\n${line('red')}\n\n${env.SITE_URL}#/matches`;
+}
+
+async function saveReplay(env, input) {
+  const [pl, ma, ru] = await Promise.all([read(env, 'players'), read(env, 'matches'), read(env, 'rulesets')]);
+  const R = Object.fromEntries(ru.data.map((r) => [r.id, r]));
+  const c = cleanReplay(input, R);
+  const players = pl.data, matches = ma.data;
+  if (matches.some((m) => m.id === 'r' + c.gameId || m.replayId === c.gameId)) { const e = new Error('이미 등록된 경기예요.'); e.status = 409; throw e; }
+
+  // 선수 찾기: 리플레이의 계정 고유 ID → 롤닉네임 순서. 없으면 임시 선수(미등록)로 만들어 둬요.
+  let nextId = Math.max(0, ...players.map((x) => +String(x.id).replace(/\D/g, '') || 0)) + 1, touched = false;
+  const added = [];
+  const entries = c.players.map((e) => {
+    let p = (e.puuid && players.find((x) => x.rpuuid === e.puuid)) || players.find((x) => x.riotId && riotNorm(x.riotId) === riotNorm(e.riotId));
+    if (!p) { p = { id: 'p' + String(nextId++).padStart(2, '0'), name: e.riotId.split('#')[0].slice(0, 20), riotId: e.riotId, guest: true }; players.push(p); added.push(p); touched = true; }
+    if (e.puuid && p.rpuuid !== e.puuid) { p.rpuuid = e.puuid; touched = true; }
+    return { side: e.side, entry: { player: p.id, ...(e.pos ? { pos: e.pos } : {}), ...(e.champion ? { champion: e.champion } : {}),
+      k: e.k, d: e.d, a: e.a, dmg: e.dmg, taken: e.taken, heal: e.heal, cs: e.cs, gold: e.gold, vision: e.vision, multi: e.multi } };
+  });
+  const order = (side) => entries.filter((x) => x.side === side).map((x) => x.entry).sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos));
+  const teams = { blue: order('blue'), red: order('red') };
+
+  // 승패 버튼으로 이미 기록한 같은 10명의 경기가 있으면 거기에 상세 기록을 채워요.
+  const key = (t) => [...t.blue, ...t.red].map((e) => e.player).sort().join(',');
+  const old = matches.filter((m) => m.source === 'discord' && !m.replayId && key(m.teams) === key(teams) && Math.abs(Date.parse(m.date) - Date.parse(c.date)) < 3 * 864e5).at(-1);
+  const match = old ?? { id: 'r' + c.gameId, date: c.date, ruleset: c.ruleset, source: 'replay' };
+  Object.assign(match, { winner: c.winner, duration: c.duration, teams }, old ? { replayId: c.gameId } : {});
+  if (!old) matches.push(match);
+
+  if (touched) await write(env, 'players', JSON.stringify(players, null, 2) + '\n', pl.sha, `봇: 리플레이 ${c.gameId} 선수 정보`);
+  await write(env, 'matches', matchesText(matches), ma.sha, `봇: 리플레이 등록 ${c.gameId}`);
+  return { match, merged: !!old, added, players: [...teams.blue, ...teams.red].map((e) => players.find((p) => p.id === e.player)), rule: R[match.ruleset] };
+}
+
+async function handleReplay(request, env, ctx) {
+  const site = new URL(env.SITE_URL).origin, from = request.headers.get('origin') ?? '';
+  const cors = { 'access-control-allow-origin': from === site || /^http:\/\/localhost(:\d+)?$/.test(from) ? from : site, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS', vary: 'origin' };
+  const reply = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...cors } });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return reply(405, { error: 'POST 만 받아요' });
+  if (!env.UPLOAD_KEY) return reply(503, { error: '올리기 암호(UPLOAD_KEY)가 아직 설정되지 않았어요.' });
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.key !== 'string' || body.key !== env.UPLOAD_KEY) return reply(401, { error: '암호가 달라요.' });
+  try {
+    const res = await saveReplay(env, body.match);
+    if (env.RESULT_WEBHOOK) ctx.waitUntil(fetch(env.RESULT_WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ content: resultCard(env, res.rule, res.match, Object.fromEntries(res.players.map((p) => [p.id, p]))), allowed_mentions: { parse: [] } }) }).catch(() => {}));
+    return reply(200, { ok: true, merged: res.merged, match: res.match, players: res.players, added: res.added.map((p) => p.name) });
+  } catch (e) {
+    return reply(e.status ?? (String(e.message).startsWith('GitHub') ? 502 : 400), { error: e.message });
+  }
 }
 
 /* ---------- 버튼 · 선택 ---------- */
@@ -206,6 +362,7 @@ function later(i, ctx, first, work) {
 /* ---------- 진입점 ---------- */
 export default {
   async fetch(request, env, ctx) {
+    if (new URL(request.url).pathname === '/replay') return handleReplay(request, env, ctx);
     if (new URL(request.url).pathname === '/register') {
       // 슬래시 명령어를 디스코드에 (다시) 등록해요. 정해진 목록으로 덮어쓰기만 해서 누가 호출해도 결과는 같아요.
       if (!env.DISCORD_TOKEN || !env.GITHUB_TOKEN) return new Response('DISCORD_TOKEN, GITHUB_TOKEN 시크릿이 아직 없어요.', { status: 503 });
@@ -224,12 +381,17 @@ export default {
       if (i.type === 2) {
         if (i.data.name === '내전') return await cmdNaejeon(i, env);
         if (i.data.name === '랭킹') return await cmdRank(i, env);
+        if (i.data.name === '모집') return await cmdRecruit(i, env);
         if (i.data.name === '등록') return later(i, ctx, { type: 5, data: { flags: EPHEMERAL } }, () => doRegister(i, env));
       }
       if (i.type === 3) {
         const [kind, ...a] = i.data.custom_id.split('|');
         if (kind === 'pick') return await onPick(i, env, a[0]);
         if (kind === 're') return await onReroll(i, env, ...a);
+        if (kind === 'j') return await onJoin(i, env, a[0]);
+        if (kind === 'l') return onLeave(i, ctx, a[0], [actor(i)]);
+        if (kind === 'k') return onLeave(i, ctx, a[0], i.data.values);
+        if (kind === 'go') return await onGo(i, env, a[0]);
         const wait = { type: 7, data: { content: `${base(i)}\n\n⏳ 처리 중…`, components: [], allowed_mentions: { parse: [] } } };
         if (kind === 'w') return later(i, ctx, wait, () => doWin(i, env, ...a));
         if (kind === 'undo') return later(i, ctx, wait, () => doUndo(i, env, a[0]));

@@ -9,18 +9,20 @@ const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { co
 /* ---------- 통계 ---------- */
 // 밸런싱 점수는 티어로만 정해요 (경기 결과로 점수를 올리고 내리지 않아요).
 export const tierScore = (p) => (TIER_SEED[p.tier] ?? p.seed ?? 1250) + (DIV_BONUS[p.division] ?? 0);
-export const tierLabel = (p) => (p.division ? `${p.tier} ${p.division}` : p.tier);
+export const tierLabel = (p) => (!p.tier ? '미등록' : p.division ? `${p.tier} ${p.division}` : p.tier);
 
 // R = 룰 id → 룰. pool 이 있는 룰의 경기만 협곡/칼바람 전적(pg)에 집계해요.
 export function computeStats(players, matches, R) {
   const st = {};
   for (const p of players) {
-    st[p.id] = { g: 0, w: 0, k: 0, d: 0, a: 0, kg: 0, pos: {}, champ: {}, duo: {}, form: [],
+    st[p.id] = { g: 0, w: 0, k: 0, d: 0, a: 0, kg: 0, pos: {}, champ: {}, duo: {}, form: [], dmg: 0, dg: 0, mvp: { dmg: 0, tank: 0, care: 0 }, quadra: 0, penta: 0,
       score: tierScore(p), pg: { sr: { g: 0, w: 0 }, aram: { g: 0, w: 0 } } };
   }
   const bump = (o, key, win) => { const x = (o[key] ??= { g: 0, w: 0 }); x.g++; if (win) x.w++; };
   for (const m of [...matches].sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
     const pool = R[m.ruleset]?.pool ?? null;
+    const best = mvp(m);
+    for (const k of Object.keys(best)) if (st[best[k]]) st[best[k]].mvp[k]++;
     const sides = ['blue', 'red'].map((side) => ({ side, win: m.winner === side, team: m.teams[side].filter((e) => st[e.player]) }));
     if (pool) for (const s of sides) for (const e of s.team) { const g = st[e.player].pg[pool]; g.g++; if (s.win) g.w++; }
     for (const s of sides) for (const e of s.team) {
@@ -28,12 +30,45 @@ export function computeStats(players, matches, R) {
       x.g++; if (s.win) x.w++;
       x.form.push(s.win);
       if (e.k != null) { x.k += e.k; x.d += e.d; x.a += e.a; x.kg++; }
+      if (e.dmg != null) { x.dmg += e.dmg; x.dg++; }
+      if (e.multi === 4) x.quadra++; else if (e.multi >= 5) x.penta++;
       if (e.pos) bump(x.pos, e.pos, s.win);
       if (e.champion) bump(x.champ, e.champion, s.win);
       for (const t of s.team) if (t.player !== e.player) bump(x.duo, t.player, s.win);
     }
   }
   return st;
+}
+
+// 경기 하나에서 딜량·탱킹·케어 1등 (리플레이로 등록해서 수치가 있는 경기만). 케어는 힐·보호막이 어느 정도 있을 때만 뽑아요.
+export function mvp(m) {
+  const all = [...m.teams.blue, ...m.teams.red].filter((e) => e.dmg != null);
+  if (!all.length) return {};
+  const top = (key, min = 1) => { const e = all.reduce((a, b) => ((b[key] ?? 0) > (a[key] ?? 0) ? b : a)); return (e[key] ?? 0) >= min ? e.player : null; };
+  const out = { dmg: top('dmg'), tank: top('taken'), care: top('heal', 1500) };
+  for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+  return out;
+}
+export const MVP_KO = { dmg: '딜량', tank: '탱킹', care: '케어' };
+
+// 챔피언별 전적. pool: 'sr' | 'aram'
+export function champStats(matches, R, pool) {
+  const out = {}; let games = 0;
+  for (const m of matches) {
+    if ((R[m.ruleset]?.pool ?? null) !== pool) continue;
+    let counted = false;
+    for (const side of ['blue', 'red']) for (const e of m.teams[side]) {
+      if (!e.champion) continue;
+      counted = true;
+      const c = (out[e.champion] ??= { g: 0, w: 0, k: 0, d: 0, a: 0, kg: 0, by: {} });
+      const win = m.winner === side;
+      c.g++; if (win) c.w++;
+      if (e.k != null) { c.k += e.k; c.d += e.d; c.a += e.a; c.kg++; }
+      const b = (c.by[e.player] ??= { g: 0, w: 0 }); b.g++; if (win) b.w++;
+    }
+    if (counted) games++;
+  }
+  return { games, champs: out };
 }
 
 /* ---------- 팀 밸런싱 ---------- */
