@@ -116,9 +116,15 @@
     "seed": 1900,
     "discordId": "365339287668916243",
     "name": "이승헌",
-    "tier": "마스터",
+    "tier": "다이아",
     "main": "JGL",
     "sub": "ADC",
-    "riotId": "Laйer game#KR1"
+    "riotId": "Laйer game#KR1",
+    "champs": [
+      "마스터 이",
+      "리 신",
+      "야스오"
+    ],
+    "division": "I"
   }
 ]
