@@ -9,6 +9,23 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const pct = (w, g) => (g ? Math.round((w / g) * 100) : 0);
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+// 공식 SEED(@seed-design/css) 컴포넌트 클래스 조립
+const v = (base, o, compound) => [base, ...Object.entries(o).map(([k, x]) => `${base}--${k}_${x}`), `${base}--${compound}`].join(' ');
+const btn = (mods = '') => {
+  const m = mods.split(' ');
+  const size = m.includes('primary') ? 'large' : m.includes('sm') ? 'small' : 'medium';
+  return v('seed-action-button', { variant: m.includes('primary') ? 'brandSolid' : 'neutralWeak', size, layout: 'withText' }, `size_${size}-layout_withText`) + (m.includes('wide') ? ' wide' : '');
+};
+const chip = (on, act, id, label) => {
+  const o = { variant: 'solid', size: 'medium', layout: 'withText' }, c = 'size_medium-layout_withText';
+  return `<button class="${v('seed-chip__root', o, c)}" ${on ? 'data-checked' : ''} data-act="${act}" data-id="${id}"><span class="${v('seed-chip__label', o, c)}" ${on ? 'data-checked' : ''}>${label}</span></button>`;
+};
+const TONE = { carrot: 'brand', green: 'positive', blue: 'informative', red: 'critical' };
+const badge = (label, tone = '') => {
+  const o = { size: 'medium', variant: 'weak', tone: TONE[tone] ?? 'neutral' }, c = `tone_${o.tone}-variant_weak`;
+  return `<span class="${v('seed-badge__root', o, c)}"><span class="${v('seed-badge__label', o, c)}">${label}</span></span>`;
+};
+
 const S = {
   players: [], matches: [], rulesets: [], local: [],
   P: {}, R: {}, st: {},
@@ -131,7 +148,7 @@ function balance(ids, rule) {
 
 /* ---------- 화면: 팀 짜기 ---------- */
 const posTag = (p, pos) => (pos ? `<span class="pos ${p && p.main !== pos && p.sub !== pos ? 'off' : ''}">${POS_KO[pos]}</span>` : '');
-const sampleBanner = () => (S.matches.some((m) => m.source === 'sample') ? '<div class="banner">🥕 지금 보이는 선수와 전적은 모두 샘플 데이터예요. 실제 내전 데이터로 바꾸면 그대로 반영돼요.</div>' : '');
+const sampleBanner = () => (S.matches.some((m) => m.source === 'sample') ? '<div class="seed-callout__root seed-callout__root--tone_informative"><div class="seed-callout__content"><span class="seed-callout__description seed-callout__description--tone_informative">🥕 지금 보이는 선수와 전적은 모두 샘플 데이터예요. 실제 내전 데이터로 바꾸면 그대로 반영돼요.</span></div></div>' : '');
 
 function viewTeam() {
   const rule = S.R[S.rule];
@@ -148,14 +165,14 @@ function viewTeam() {
   return `${sampleBanner()}
   <section class="card">
     <h2>어떤 룰로 할까요?</h2>
-    <div class="chips" style="margin-top:10px">${S.rulesets.map((r) => `<button class="chip ${r.id === S.rule ? 'on' : ''}" data-act="rule" data-id="${r.id}">${r.emoji} ${esc(r.name)}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:10px">${S.rulesets.map((r) => `${chip(r.id === S.rule, 'rule', `${r.id}`, `${r.emoji} ${esc(r.name)}`)}`).join('')}</div>
     <p class="muted small" style="margin-top:10px">${esc(rule.desc)}</p>
   </section>
   <section class="card">
-    <div class="row between"><h2>참가자 <span style="color:var(--carrot)">${n}</span>명</h2>${n ? '<button class="btn sm" data-act="clear">모두 해제</button>' : ''}</div>
+    <div class="row between"><h2>참가자 <span style="color:var(--carrot)">${n}</span>명</h2>${n ? `<button class="${btn('sm')}" data-act="clear">모두 해제</button>` : ''}</div>
     <p class="sub">${hint}</p>
     <div class="roster">${roster}</div>
-    <button class="btn primary wide" style="margin-top:14px" data-act="make" ${ok ? '' : 'disabled'}>${S.result ? '다시 짜기' : '팀 짜기'}</button>
+    <button class="${btn('primary wide')}" style="margin-top:14px" data-act="make" ${ok ? '' : 'disabled'}>${S.result ? '다시 짜기' : '팀 짜기'}</button>
   </section>
   ${S.result ? viewResult(rule) : ''}`;
 }
@@ -168,9 +185,9 @@ function viewResult(rule) {
       <h2>👑 팀장 드래프트</h2><p class="sub">레이팅이 낮은 팀장부터 1-2-2-2-1 순서로 뽑아요.</p>
       <div class="vs">${[[c1, 'blue', '블루'], [c2, 'red', '레드']].map(([c, cls, nm]) => `<div class="team ${cls}"><h3>${nm} 팀장</h3><ul><li><span class="nm">${esc(c.name)}</span><span class="rt num">${ratingOf(c.id, res.pool)}</span></li></ul></div>`).join('')}</div>
       <h3 style="font-size:14px;margin-top:16px">픽 순서</h3>
-      <div class="draft">${res.order.map((c, i) => `<span class="badge ${c === c1 ? 'blue' : 'red'}">${i + 1}픽 ${esc(c.name)}</span>`).join('')}</div>
+      <div class="draft">${res.order.map((c, i) => `${badge(`${i + 1}픽 ${esc(c.name)}`, c === c1 ? 'blue' : 'red')}`).join('')}</div>
       <h3 style="font-size:14px;margin-top:16px">뽑을 수 있는 사람</h3>
-      <div class="draft">${res.rest.map((p) => `<span class="badge">${esc(p.name)} <span class="num muted">${ratingOf(p.id, res.pool)}</span> · ${POS_KO[p.main]}</span>`).join('')}</div>
+      <div class="draft">${res.rest.map((p) => `${badge(`${esc(p.name)} ${ratingOf(p.id, res.pool)} · ${POS_KO[p.main]}`)}`).join('')}</div>
     </section>`;
   }
   const o = res.options[S.opt];
@@ -178,17 +195,17 @@ function viewResult(rule) {
   const pb = Math.round(o.pBlue * 100);
   return `<section class="card" id="result">
     <div class="row between"><h2>${rule.emoji} 이렇게 나눠봤어요</h2>
-      <div class="chips">${res.options.map((x, i) => `<button class="chip ${i === S.opt ? 'on' : ''}" data-act="opt" data-id="${i}">${i + 1}안</button>`).join('')}</div></div>
+      <div class="chips">${res.options.map((x, i) => `${chip(i === S.opt, 'opt', `${i}`, `${i + 1}안`)}`).join('')}</div></div>
     <div class="prob"><i style="width:${pb}%"></i></div>
     <p class="small muted row between"><span>블루 예상 승률 ${pb}%</span><span>레이팅 차 ${Math.round(o.diff)}</span><span>레드 ${100 - pb}%</span></p>
     <div class="vs" style="margin-top:12px">${team(o.blue, 'blue', '블루')}${team(o.red, 'red', '레드')}</div>
     ${o.blue.members.some((m) => m.pos) ? '<p class="small muted" style="margin-top:8px"><span class="pos off">주황</span> 은 주/부 포지션이 아닌 자리예요.</p>' : ''}
     <div class="row" style="margin-top:14px">
-      <button class="btn sm" data-act="copy">📋 디스코드용 복사</button>
+      <button class="${btn('sm')}" data-act="copy">📋 디스코드용 복사</button>
       <span style="flex:1"></span>
       <span class="small muted">경기 끝났나요?</span>
-      <button class="btn sm blue" data-act="win" data-id="blue">블루 승</button>
-      <button class="btn sm red" data-act="win" data-id="red">레드 승</button>
+      <button class="${btn('sm')}" data-act="win" data-id="blue">🟦 블루 승</button>
+      <button class="${btn('sm')}" data-act="win" data-id="red">🟥 레드 승</button>
     </div>
   </section>`;
 }
@@ -214,13 +231,13 @@ function viewMatches() {
         <li>${posTag(null, e.pos)}<span class="nm">${esc(S.P[e.player]?.name ?? e.player)}</span><span class="champ">${esc(e.champion ?? '')}</span>${e.k != null ? `<span class="kda num">${e.k}/${e.d}/${e.a}</span>` : ''}</li>`).join('')}</ul></div>`;
     };
     return `<section class="card match">
-      <div class="match-head"><span class="badge carrot">${r ? `${r.emoji} ${esc(r.name)}` : esc(m.ruleset)}</span><span>${fmtDate(m.date)}</span>${m.duration ? `<span>· ${Math.round(m.duration / 60)}분</span>` : ''}
-        ${r && !r.pool ? '<span class="badge">레이팅 미반영</span>' : ''}${m.source === 'local' ? '<span class="badge green">내 브라우저에만 저장</span>' : ''}</div>
+      <div class="match-head">${badge(`${r ? `${r.emoji} ${esc(r.name)}` : esc(m.ruleset)}`, 'carrot')}<span>${fmtDate(m.date)}</span>${m.duration ? `<span>· ${Math.round(m.duration / 60)}분</span>` : ''}
+        ${r && !r.pool ? badge('레이팅 미반영') : ''}${m.source === 'local' ? badge('내 브라우저에만 저장', 'green') : ''}</div>
       <div class="vs">${team('blue', '블루')}${team('red', '레드')}</div></section>`;
   };
   return `${sampleBanner()}
-  <div class="chips"><button class="chip ${S.filter === 'all' ? 'on' : ''}" data-act="filter" data-id="all">전체</button>${S.rulesets.map((r) => `<button class="chip ${S.filter === r.id ? 'on' : ''}" data-act="filter" data-id="${r.id}">${r.emoji} ${esc(r.name)}</button>`).join('')}</div>
-  ${S.local.length ? `<section class="card"><div class="row between"><span class="small">팀 짜기에서 직접 기록한 경기 <b>${S.local.length}</b>개는 이 브라우저에만 있어요.</span><span class="row"><button class="btn sm" data-act="export">JSON 내보내기</button><button class="btn sm" data-act="wipe">지우기</button></span></div></section>` : ''}
+  <div class="chips">${chip(S.filter === 'all', 'filter', `all`, `전체`)}${S.rulesets.map((r) => `${chip(S.filter === r.id, 'filter', `${r.id}`, `${r.emoji} ${esc(r.name)}`)}`).join('')}</div>
+  ${S.local.length ? `<section class="card"><div class="row between"><span class="small">팀 짜기에서 직접 기록한 경기 <b>${S.local.length}</b>개는 이 브라우저에만 있어요.</span><span class="row"><button class="${btn('sm')}" data-act="export">JSON 내보내기</button><button class="${btn('sm')}" data-act="wipe">지우기</button></span></div></section>` : ''}
   ${list.length ? list.map(card).join('') : '<p class="empty">아직 기록된 경기가 없어요</p>'}`;
 }
 
@@ -231,7 +248,7 @@ function viewRank() {
     const x = S.st[p.id], g = x.pg[pool];
     return `<button class="rrow" data-act="player" data-id="${p.id}">
       <span class="no">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span>
-      <span class="who"><b>${esc(p.name)}</b> <span class="badge">${esc(p.tier)}</span>
+      <span class="who"><b>${esc(p.name)}</b> ${badge(`${esc(p.tier)}`)}
         <span class="meta num"><span>${POS_KO[p.main]}</span><span>${g.g ? `${g.w}승 ${g.g - g.w}패 · ${pct(g.w, g.g)}%` : '기록 없음'}</span><span class="form">${x.form.slice(-5).map((w) => `<i class="${w ? 'w' : ''}"></i>`).join('')}</span></span></span>
       <span class="score num"><b>${ratingOf(p.id, pool)}</b><div class="small muted">${g.g}판</div></span>
     </button>`;
@@ -255,7 +272,7 @@ function viewRank() {
   ].filter(Boolean);
 
   return `${sampleBanner()}
-  <div class="chips">${Object.entries(POOL_KO).map(([k, v]) => `<button class="chip ${pool === k ? 'on' : ''}" data-act="pool" data-id="${k}">${v} 레이팅</button>`).join('')}</div>
+  <div class="chips">${Object.entries(POOL_KO).map(([k, v]) => `${chip(pool === k, 'pool', `${k}`, `${v} 레이팅`)}`).join('')}</div>
   <section class="card"><div class="rank">${rows}</div></section>
   ${fun.length ? `<section class="card"><h2>이런 기록도 있어요</h2><table class="tbl" style="margin-top:8px">${fun.map(([t, who, v]) => `<tr><td>${t}</td><td><b>${who}</b></td><td class="num muted">${v}</td></tr>`).join('')}</table></section>` : ''}`;
 }
@@ -268,7 +285,7 @@ function playerSheet(id) {
   const duo = Object.entries(x.duo).filter(([, v]) => v.g >= 3).sort((a, b) => b[1].w / b[1].g - a[1].w / a[1].g);
   const duoObj = Object.fromEntries([...duo.slice(0, 3), ...(duo.length > 4 ? [duo.at(-1)] : [])]);
   return `<h2>${esc(p.name)}</h2>
-    <p class="row" style="margin-top:6px"><span class="badge carrot">${esc(p.tier)}</span><span class="badge">주 ${POS_KO[p.main]}</span><span class="badge">부 ${POS_KO[p.sub]}</span></p>
+    <p class="row" style="margin-top:6px">${badge(`${esc(p.tier)}`, 'carrot')}${badge(`주 ${POS_KO[p.main]}`)}${badge(`부 ${POS_KO[p.sub]}`)}</p>
     <div class="kpis num">
       <div class="kpi"><b>${ratingOf(id, 'sr')}</b><span>협곡</span></div>
       <div class="kpi"><b>${ratingOf(id, 'aram')}</b><span>칼바람</span></div>
@@ -287,9 +304,9 @@ function viewRules() {
   const posKo = { prefer: '주/부 포지션 우선', none: '포지션 자유', random: '포지션 랜덤', offrole: '주 포지션 금지' };
   return `<div class="rules">${S.rulesets.map((r) => `<section class="card rule">
       <div class="emoji">${r.emoji}</div><h2>${esc(r.name)}</h2><p class="muted" style="font-size:14px">${esc(r.desc)}</p>
-      <div class="row"><span class="badge ${r.pool ? 'green' : ''}">${r.pool ? POOL_KO[r.pool] + ' 레이팅 반영' : '레이팅 미반영'}</span><span class="badge">${r.method === 'captain' ? '팀장 드래프트' : posKo[r.positions]}</span></div>
+      <div class="row">${badge(`${r.pool ? POOL_KO[r.pool] + ' 레이팅 반영' : '레이팅 미반영'}`, r.pool ? 'green' : '')}${badge(`${r.method === 'captain' ? '팀장 드래프트' : posKo[r.positions]}`)}</div>
       ${r.notes?.length ? `<ul>${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-      <button class="btn" data-act="use" data-id="${r.id}">이 룰로 팀 짜기</button></section>`).join('')}</div>
+      <button class="${btn('')}" data-act="use" data-id="${r.id}">이 룰로 팀 짜기</button></section>`).join('')}</div>
   <section class="card"><h2>새 룰 추가하기</h2>
     <p class="muted" style="font-size:14px;margin-top:6px"><code>data/rulesets.json</code> 에 항목 하나만 추가하면 팀 짜기·전적·랭킹에 바로 붙어요.
     <code>pool</code>(어느 레이팅에 반영할지), <code>method</code>(mmr · captain), <code>positions</code>(prefer · none · random · offrole) 세 가지 조합으로 동작이 정해져요.</p></section>`;

@@ -2,6 +2,8 @@
 
 롤 내전용 팀 밸런싱 · 전적 · 랭킹 사이트. 빌드 과정 없이 GitHub Pages에서 그대로 돌아가는 정적 페이지입니다.
 
+디자인은 당근 공식 [SEED Design](https://seed-design.io) 패키지(`@seed-design/css`)의 토큰과 컴포넌트 스타일을 사용합니다.
+
 > 지금 들어 있는 선수와 전적은 모두 **샘플 데이터**입니다 (`node scripts/seed-sample.mjs`로 생성).
 
 ## 기능
