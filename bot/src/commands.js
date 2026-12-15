@@ -12,7 +12,7 @@ export function buildCommands(rulesets) {
       { type: 3, name: '이름', description: '사이트에 보일 이름 (기본: 서버 닉네임)' },
       { type: 3, name: '롤닉네임', description: '롤 닉네임#태그 (나중에 스크린샷 인식에 써요)' },
       { type: 6, name: '대상', description: '다른 사람을 대신 등록할 때' }] },
-    { name: '랭킹', description: '레이팅 상위 10명', options: [
+    { name: '랭킹', description: '내전 승수 상위 10명', options: [
       { type: 3, name: '종류', description: '기본: 협곡', choices: choices([['협곡', 'sr'], ['칼바람', 'aram']]) }] },
   ];
 }

@@ -8,20 +8,20 @@
 
 ## 기능
 
-- **팀 짜기** — 참가자를 고르면 모든 조합을 따져서 레이팅 차이와 포지션 불일치가 가장 작은 팀 3안을 보여줍니다.
-- **전적** — 경기별 팀, 챔피언, KDA, 레이팅 변동.
-- **랭킹** — Elo 방식 레이팅(협곡/칼바람 분리), 승률, 최근 폼, 선수별 상세(포지션·챔피언·듀오).
+- **팀 짜기** — 참가자를 고르면 모든 조합을 따져서 티어 점수 차이와 포지션 불일치가 가장 작은 팀 3안을 보여줍니다.
+- **전적** — 경기별 팀, 챔피언, KDA.
+- **통계** — 내전 전적(협곡/칼바람 분리), 승률, 최근 폼, 선수별 상세(포지션·챔피언·듀오).
 - **룰** — 특이한 룰의 내전도 `data/rulesets.json`에 항목 하나만 추가하면 됩니다.
 
 ## 데이터
 
 | 파일 | 내용 |
 | --- | --- |
-| `data/players.json` | `id`, `name`, `tier`, `seed`(시작 레이팅), `main`/`sub`(TOP·JGL·MID·ADC·SUP) |
+| `data/players.json` | `id`, `name`, `tier`, `main`/`sub`(TOP·JGL·MID·ADC·SUP) |
 | `data/matches.json` | `id`, `date`, `ruleset`, `winner`(blue·red), `duration`(초), `teams.blue/red[]` = `player`, `pos`, `champion`, `k`, `d`, `a` |
-| `data/rulesets.json` | `pool`(sr·aram·null=레이팅 미반영), `method`(mmr·captain), `positions`(prefer·none·random·offrole) |
+| `data/rulesets.json` | `pool`(sr·aram·null=통계 제외), `method`(tier·captain), `positions`(prefer·none·random·offrole) |
 
-레이팅은 저장하지 않고 `matches.json`을 처음부터 다시 계산해서 구합니다. 경기를 고치거나 지워도 랭킹이 알아서 맞춰집니다.
+팀 밸런싱 점수는 티어로만 정합니다. 경기 결과로 오르내리는 점수(Elo/MMR)는 없습니다.
 
 ## 다음 단계 (디스코드 봇)
 

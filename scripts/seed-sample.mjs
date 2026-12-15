@@ -29,7 +29,7 @@ const raw = [
   ['딸기우유', '골드', 'MID', 'SUP', 1210], ['고등어', '플래티넘', 'JGL', 'ADC', 1440],
   ['찹쌀떡', '실버', 'ADC', 'MID', 1060], ['옥수수', '에메랄드', 'SUP', 'JGL', 1570],
 ];
-const players = raw.map(([name, tier, main, sub], i) => ({ id: 'p' + String(i + 1).padStart(2, '0'), name, tier, seed: SEED[tier], main, sub }));
+const players = raw.map(([name, tier, main, sub], i) => ({ id: 'p' + String(i + 1).padStart(2, '0'), name, tier, main, sub }));
 const skill = Object.fromEntries(raw.map((r, i) => [players[i].id, r[4]]));
 
 const CHAMPS = {

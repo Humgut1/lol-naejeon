@@ -68,7 +68,7 @@ assert.equal(r.type, 7); assert.equal(r.data.components.length, 0);
 assert.equal(count(), before + 1);
 const saved = JSON.parse(files.matches.text).at(-1);
 assert.deepEqual([saved.id, saved.winner, saved.ruleset, saved.source, saved.teams.blue.length, saved.teams.red[4].pos], ['d555', 'red', 'standard', 'discord', 5, 'SUP']);
-assert.ok(!('_d' in saved) && files.matches.text.split('\n').length === before + 4, '파일 형식 유지');
+assert.ok(files.matches.text.split('\n').length === before + 4, '파일 형식 유지');
 assert.match(patches.at(-1).content, /레드 승리/);
 const undo = patches.at(-1).components[0].components[0].custom_id;
 
@@ -89,11 +89,11 @@ for (const rule of ['aram', 'random-pos', 'offrole', 'captain']) {
 r = await send({ type: 2, data: { name: '등록', options: [{ name: '티어', value: '골드' }, { name: '주포지션', value: 'MID' }, { name: '부포지션', value: 'TOP' }] }, member: { nick: '새친구', user: { id: '7777', username: 'newbie' } } });
 assert.equal(r.type, 5);
 const added = JSON.parse(files.players.text).at(-1);
-assert.deepEqual([added.id, added.name, added.seed, added.discordId, added.main], ['p15', '새친구', 1250, '7777', 'MID']);
+assert.deepEqual([added.id, added.name, added.tier, added.discordId, added.main], ['p' + String(players.length + 1).padStart(2, '0'), '새친구', '골드', '7777', 'MID']);
 console.log(patches.at(-1).content);
 r = await send({ type: 2, data: { name: '등록', options: [{ name: '티어', value: '다이아' }, { name: '주포지션', value: 'ADC' }, { name: '부포지션', value: 'SUP' }] }, member: { nick: '새친구', user: { id: '7777', username: 'newbie' } } });
 const upd = JSON.parse(files.players.text).at(-1);
-assert.deepEqual([JSON.parse(files.players.text).length, upd.seed, upd.tier, upd.main], [15, 1250, '다이아', 'ADC']);
+assert.deepEqual([JSON.parse(files.players.text).length, upd.tier, upd.main], [players.length + 1, '다이아', 'ADC']);
 
 r = await send({ type: 2, data: { name: '랭킹' } });
 assert.match(r.data.content, /🥇/);

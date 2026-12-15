@@ -2,7 +2,7 @@
 // 데이터는 GitHub 저장소의 data/*.json 이 원본이고, 봇은 거기에 커밋만 해요.
 import { verifyKey } from 'discord-interactions';
 import { buildCommands } from './commands.js';
-import { POS, POS_KO, TIER_SEED, computeStats, balance } from '../../js/core.js';
+import { POS, POS_KO, computeStats, balance } from '../../js/core.js';
 
 const EPHEMERAL = 64;
 const json = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
@@ -23,7 +23,7 @@ async function read(env, file) { const j = await gh(env, file); return { data: J
 async function write(env, file, text, sha, message) {
   await gh(env, file, { method: 'PUT', body: JSON.stringify({ message, content: b64encode(text), sha, branch: env.GITHUB_BRANCH }) });
 }
-const matchesText = (ms) => '[\n' + ms.map(({ _d, ...m }) => '  ' + JSON.stringify(m)).join(',\n') + '\n]\n';
+const matchesText = (ms) => '[\n' + ms.map((m) => '  ' + JSON.stringify(m)).join(',\n') + '\n]\n';
 
 async function loadAll(env) {
   const [players, matches, rulesets] = await Promise.all([read(env, 'players'), read(env, 'matches'), read(env, 'rulesets')]);
@@ -39,11 +39,10 @@ const row = (...components) => ({ type: 1, components });
 
 function teamMessage(rule, option, optIndex, ids) {
   const withPos = option.blue.members.some((m) => m.pos);
-  const line = (t) => t.members.map((m) => `${m.pos ? `\`${POS_KO[m.pos]}\` ` : ''}**${m.p.name}** (${m.rating})`).join(withPos ? '\n' : ' · ');
-  const pb = Math.round(option.pBlue * 100);
+  const line = (t) => t.members.map((m) => `${m.pos ? `\`${POS_KO[m.pos]}\` ` : ''}**${m.p.name}** (${m.p.tier})`).join(withPos ? '\n' : ' · ');
   const order = [...option.blue.members, ...option.red.members].map((m) => m.p.id).join(',');
   return {
-    content: `${rule.emoji} **${rule.name}** · ${optIndex + 1}안 · 예상 승률 블루 ${pb}% : ${100 - pb}% 레드\n\n🟦 **블루** (평균 ${Math.round(option.blue.avg)})\n${line(option.blue)}\n\n🟥 **레드** (평균 ${Math.round(option.red.avg)})\n${line(option.red)}`,
+    content: `${rule.emoji} **${rule.name}** · ${optIndex + 1}안\n\n🟦 **블루**\n${line(option.blue)}\n\n🟥 **레드**\n${line(option.red)}`,
     components: [row(
       btn('블루 승', `w|blue|${rule.id}|${withPos ? 1 : 0}|${order}`, 1),
       btn('레드 승', `w|red|${rule.id}|${withPos ? 1 : 0}|${order}`, 4),
@@ -82,9 +81,9 @@ async function cmdNaejeon(i, env) {
 async function cmdRank(i, env) {
   const all = await loadAll(env);
   const pool = opt(i, '종류') ?? 'sr';
-  const rows = all.players.filter((p) => all.st[p.id].pg[pool].g).sort((a, b) => all.st[b.id].rating[pool] - all.st[a.id].rating[pool]).slice(0, 10)
-    .map((p, n) => { const g = all.st[p.id].pg[pool]; return `${['🥇', '🥈', '🥉'][n] ?? `${n + 1}.`} **${p.name}** ${Math.round(all.st[p.id].rating[pool])} · ${g.w}승 ${g.g - g.w}패`; });
-  return say(`🏆 **${pool === 'aram' ? '칼바람' : '협곡'} 랭킹**\n${rows.join('\n') || '아직 기록이 없어요'}\n\n${env.SITE_URL}#/rank`);
+  const rows = all.players.filter((p) => all.st[p.id].pg[pool].g).sort((a, b) => all.st[b.id].pg[pool].w - all.st[a.id].pg[pool].w || all.st[a.id].pg[pool].g - all.st[b.id].pg[pool].g).slice(0, 10)
+    .map((p, n) => { const g = all.st[p.id].pg[pool]; return `${['🥇', '🥈', '🥉'][n] ?? `${n + 1}.`} **${p.name}** ${g.w}승 ${g.g - g.w}패 (${Math.round((g.w / g.g) * 100)}%)`; });
+  return say(`🏆 **${pool === 'aram' ? '칼바람' : '협곡'} 전적 순위**\n${rows.join('\n') || '아직 기록이 없어요'}\n\n${env.SITE_URL}#/rank`);
 }
 
 async function doRegister(i, env) {
@@ -99,12 +98,12 @@ async function doRegister(i, env) {
   const isNew = !p;
   if (isNew) {
     const next = Math.max(0, ...players.map((x) => +String(x.id).replace(/\D/g, '') || 0)) + 1;
-    p = { id: 'p' + String(next).padStart(2, '0'), seed: TIER_SEED[tier], discordId: target };
+    p = { id: 'p' + String(next).padStart(2, '0'), discordId: target };
     players.push(p);
   }
-  Object.assign(p, { name, tier, main, sub, ...(riotId ? { riotId } : {}) }); // 시작 레이팅(seed)은 처음 등록할 때만 정해요
+  Object.assign(p, { name, tier, main, sub, ...(riotId ? { riotId } : {}) });
   await write(env, 'players', JSON.stringify(players, null, 2) + '\n', sha, `봇: ${name} ${isNew ? '등록' : '정보 수정'}`);
-  return `✅ **${name}** ${isNew ? `등록 완료! 시작 레이팅 ${p.seed}` : '정보를 수정했어요'} · ${tier} · 주 ${POS_KO[main]} / 부 ${POS_KO[sub]}`;
+  return `✅ **${name}** ${isNew ? '등록 완료!' : '정보를 수정했어요'} · ${tier} · 주 ${POS_KO[main]} / 부 ${POS_KO[sub]}`;
 }
 
 /* ---------- 버튼 · 선택 ---------- */

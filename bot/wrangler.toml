@@ -1,6 +1,8 @@
 name = "lol-naejeon-bot"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
+# 대시보드에서 넣은 변수(토큰)가 배포 때 지워지지 않게 해요
+keep_vars = true
 
 [vars]
 GITHUB_REPO = "Humgut1/lol-naejeon"
