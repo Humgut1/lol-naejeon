@@ -4,7 +4,8 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
+// 실제 데이터(data/)를 덮어쓰지 않게, 봇 테스트용 폴더에만 만들어요.
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'bot', 'fixtures');
 
 let s = 20261215;
 const rnd = () => {

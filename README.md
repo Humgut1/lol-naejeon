@@ -4,7 +4,7 @@
 
 디자인은 당근 공식 [SEED Design](https://seed-design.io) 패키지(`@seed-design/css`)의 토큰과 컴포넌트 스타일을 사용합니다.
 
-> 지금 들어 있는 선수와 전적은 모두 **샘플 데이터**입니다 (`node scripts/seed-sample.mjs`로 생성).
+> 선수와 전적은 실제 내전 기록입니다. 봇 테스트용 샘플은 `bot/fixtures/` 에 따로 있어요 (`node scripts/seed-sample.mjs`로 다시 만들 수 있어요).
 
 ## 기능
 

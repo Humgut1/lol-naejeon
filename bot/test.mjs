@@ -10,7 +10,8 @@ const env = { GITHUB_REPO: 'o/r', GITHUB_BRANCH: 'main', GITHUB_TOKEN: 't', SITE
 
 // 가짜 GitHub: 메모리 안의 파일 세 개
 const files = {};
-for (const f of ['players', 'matches', 'rulesets']) files[f] = { text: readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'), sha: 1 };
+// 선수·경기는 테스트용 샘플(fixtures), 룰은 실제 파일을 써요
+for (const f of ['players', 'matches', 'rulesets']) files[f] = { text: readFileSync(new URL(f === 'rulesets' ? '../data/rulesets.json' : `./fixtures/${f}.json`, import.meta.url), 'utf8'), sha: 1 };
 const players = JSON.parse(files.players.text);
 players.slice(0, 10).forEach((p, n) => (p.discordId = String(1000 + n)));
 files.players.text = JSON.stringify(players);
