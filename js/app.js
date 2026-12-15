@@ -33,7 +33,7 @@ const S = {
   P: {}, R: {}, st: {},
   sel: new Set(), rule: 'standard', result: null, opt: 0,
   pool: 'sr', filter: 'all', rankTab: 'player', minG: 1,
-  up: null, ticket: localStorage.getItem(KEY) ?? '',
+  up: null, queue: [], ticket: localStorage.getItem(KEY) ?? '',
 };
 // 올리기 링크(#/matches?t=…)로 들어왔으면 표식을 기억해 두고 주소에서는 지워요.
 function grabTicket() {
@@ -158,35 +158,47 @@ function upMatch() {
 
 function uploadCard() {
   const u = S.up;
-  const pick = `<label class="${btn('sm')}" style="cursor:pointer"><input type="file" id="rofl" accept=".rofl" hidden>${u ? '다른 파일' : '파일 고르기'}</label>`;
+  const pick = `<label class="${btn('sm')}" style="cursor:pointer"><input type="file" id="rofl" accept=".rofl" multiple hidden>${u ? '다른 파일' : '파일 고르기'}</label>`;
   const need = ticketOk() ? '' : `<p class="small" style="margin-top:8px">${badge(S.ticket ? '링크 만료' : '올리기 링크 필요', 'carrot')} 디스코드에서 <code>/리플레이</code> 를 치고, 봇이 주는 버튼으로 이 페이지를 열어주세요.</p>`;
-  if (!u) return `<section class="card"><div class="row between"><div><h2>🎬 리플레이 올리기</h2><p class="small muted">.rofl 파일에서 결과표만 읽어요. 파일 자체는 어디에도 올라가지 않아요.</p></div>${pick}</div>${need}</section>`;
+  if (!u) return `<section class="card"><div class="row between"><div><h2>🎬 리플레이 올리기</h2><p class="small muted">.rofl 파일에서 결과표만 읽어요. 파일 자체는 어디에도 올라가지 않아요. 여러 개를 한 번에 골라도 돼요.</p></div>${pick}</div>${need}</section>`;
   const m = upMatch(), unknown = [...m.teams.blue, ...m.teams.red].filter((e) => e.unknown);
-  return `<section class="card"><div class="row between"><h2>🎬 이 경기를 등록할까요?</h2>${pick}</div>
+  return `<section class="card"><div class="row between"><h2>🎬 이 경기를 등록할까요?${S.queue.length ? ` <span class="small muted">뒤에 ${S.queue.length}판 더 있어요</span>` : ''}</h2>${pick}</div>
     <p class="small muted" style="margin:4px 0 10px">${esc(u.name)}</p>
     ${matchCard(m, true)}
     ${unknown.length ? `<p class="small muted" style="margin-top:8px">${badge('미등록', 'carrot')} ${unknown.length}명은 롤 닉네임으로 임시 기록돼요. 나중에 <code>/등록</code> 에 같은 롤닉네임을 넣으면 기록이 이어져요.</p>` : ''}
     <div class="chips" style="margin-top:12px">${S.rulesets.filter((r) => r.method !== 'captain').map((r) => chip(r.id === u.rule, 'uprule', r.id, `${r.emoji} ${esc(r.name)}`)).join('')}</div>
     ${need}
-    <div class="row" style="margin-top:12px">
+    <p class="small muted" style="margin-top:10px">리플레이 파일에는 경기 시각이 없어서 파일을 저장한 시각을 넣어뒀어요. 다르면 고쳐주세요.</p>
+    <div class="row" style="margin-top:8px">
+      <label class="small muted">경기 시각 <input class="field" id="update" type="datetime-local" style="width:auto" value="${localInput(u.date)}"></label>
       <span style="flex:1"></span>
-      <button class="${btn('sm')}" data-act="upcancel">취소</button>
+      <button class="${btn('sm')}" data-act="upcancel">${S.queue.length ? '건너뛰기' : '취소'}</button>
+      ${S.queue.length ? `<button class="${btn('sm')}" data-act="upall" ${u.busy || !ticketOk() ? 'disabled' : ''}>${S.queue.length + 1}판 모두 등록</button>` : ''}
       <button class="${btn('primary sm')}" data-act="upsend" ${u.busy || !ticketOk() ? 'disabled' : ''}>${u.busy ? '등록 중…' : '등록하기'}</button>
     </div></section>`;
 }
 
-async function pickReplay(file) {
-  try {
-    const sum = await readRofl(file, file.name);
-    if (sum.players.length % 2 || sum.players.length > 10) throw new Error('5:5 경기가 아니에요');
-    if (!sum.gameId) throw new Error('파일 이름에서 경기 번호를 찾지 못했어요 (KR-숫자.rofl 이름 그대로 올려주세요)');
-    S.up = { sum, name: file.name, date: new Date(file.lastModified || Date.now()).toISOString(), rule: sum.players.every((p) => p.pos) ? 'standard' : (S.R.aram ? 'aram' : 'standard') };
-  } catch (e) { S.up = null; toast(e.message); }
+const localInput = (iso) => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+async function pickReplay(files) {
+  const ups = [], errors = [];
+  for (const file of files) {
+    try {
+      const sum = await readRofl(file, file.name);
+      if (sum.players.length % 2 || sum.players.length > 10) throw new Error('5:5 경기가 아니에요');
+      if (!sum.gameId) throw new Error('파일 이름에서 경기 번호를 찾지 못했어요 (KR-숫자.rofl 이름 그대로 올려주세요)');
+      if (S.matches.some((m) => m.id === 'r' + sum.gameId || m.replayId === sum.gameId)) throw new Error('이미 등록된 경기예요');
+      ups.push({ sum, name: file.name, date: new Date(file.lastModified || Date.now()).toISOString(), rule: sum.players.every((p) => p.pos) ? 'standard' : (S.R.aram ? 'aram' : 'standard') });
+    } catch (e) { errors.push(files.length > 1 ? `${file.name}: ${e.message}` : e.message); }
+  }
+  ups.sort((a, b) => a.sum.gameId.localeCompare(b.sum.gameId)); // 경기 번호 순 = 진행한 순서
+  S.up = ups.shift() ?? null; S.queue = ups;
+  if (errors.length) toast(errors.length > 1 ? `${errors.length}개 파일은 건너뛰었어요 (${errors[0]})` : errors[0]);
   render();
 }
 
-async function sendReplay() {
+async function sendReplay(all = false) {
   const u = S.up;
+  if (!u) return;
   if (!ticketOk()) return toast('디스코드에서 /리플레이 로 올리기 링크를 받아주세요');
   u.busy = true; render();
   try {
@@ -199,10 +211,11 @@ async function sendReplay() {
     for (const p of j.players) { const i = S.players.findIndex((x) => x.id === p.id); if (i < 0) S.players.push(p); else S.players[i] = p; }
     S.P = Object.fromEntries(S.players.map((p) => [p.id, p]));
     S.matches = [...S.matches.filter((x) => x.id !== j.match.id), j.match];
-    S.up = null; compute();
-    toast(j.merged ? '승패 버튼으로 기록한 경기에 상세 기록을 채웠어요' : '경기를 등록했어요');
-  } catch (e) { u.busy = false; toast(e.message === 'Failed to fetch' ? '봇 서버에 연결하지 못했어요' : e.message); }
+    S.up = S.queue.shift() ?? null; compute();
+    toast(S.up ? `등록했어요 · ${S.queue.length + 1}판 남았어요` : j.merged ? '승패 버튼으로 기록한 경기에 상세 기록을 채웠어요' : '경기를 등록했어요');
+  } catch (e) { u.busy = false; all = false; toast(e.message === 'Failed to fetch' ? '봇 서버에 연결하지 못했어요' : e.message); }
   render();
+  if (all && S.up) return sendReplay(true);
 }
 
 /* ---------- 화면: 전적 ---------- */
@@ -437,8 +450,9 @@ const ACT = {
   champ: (id) => { $('#sheet-content').innerHTML = champSheet(id); $('#sheet').hidden = false; return false; },
   match: (id) => { $('#sheet-content').innerHTML = matchSheet(id); $('#sheet').hidden = false; return false; },
   uprule: (id) => { S.up.rule = id; },
-  upcancel: () => { S.up = null; },
+  upcancel: () => { S.up = S.queue.shift() ?? null; },
   upsend: () => { sendReplay(); return false; },
+  upall: () => { sendReplay(true); return false; },
   player: (id) => { $('#sheet-content').innerHTML = playerSheet(id); $('#sheet').hidden = false; return false; },
   export: () => {
     const a = document.createElement('a');
@@ -457,7 +471,10 @@ document.addEventListener('click', (ev) => {
   render();
   if (typeof after === 'function') after();
 });
-document.addEventListener('change', (ev) => { if (ev.target.id === 'rofl' && ev.target.files[0]) pickReplay(ev.target.files[0]); });
+document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'rofl' && ev.target.files.length) pickReplay([...ev.target.files]);
+  if (ev.target.id === 'update' && S.up && ev.target.value) S.up.date = new Date(ev.target.value).toISOString();
+});
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') $('#sheet').hidden = true; });
 window.addEventListener('hashchange', () => { grabTicket(); $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
 
