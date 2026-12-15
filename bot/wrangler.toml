@@ -1,0 +1,12 @@
+name = "lol-naejeon-bot"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+GITHUB_REPO = "Humgut1/lol-naejeon"
+GITHUB_BRANCH = "main"
+SITE_URL = "https://humgut1.github.io/lol-naejeon/"
+# 디스코드 개발자 포털 > General Information > Public Key (비밀 값이 아니에요)
+DISCORD_PUBLIC_KEY = ""
+
+# 비밀 값은 여기에 적지 말고 `npx wrangler secret put GITHUB_TOKEN` 으로 넣어요.
