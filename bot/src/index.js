@@ -216,6 +216,28 @@ async function onGo(i, env, ruleId) {
   return json({ type: 4, data: makeTeams(all, ruleId, ids.map((d) => byDiscord[d].id), 0) });
 }
 
+/* ---------- 리플레이 올리기 링크 (/리플레이) ---------- */
+// 서버 멤버가 /리플레이 를 치면 12시간짜리 올리기 링크를 줘요. 링크 끝의 표식은 봇만 만들 수 있는 서명이라 위조할 수 없어요.
+const LINK_HOURS = 12;
+async function sign(env, text) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('replay-link:' + env.DISCORD_TOKEN), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+}
+const makeTicket = async (env, uid) => { const body = `${uid}.${Math.floor(Date.now() / 1000) + LINK_HOURS * 3600}`; return `${body}.${await sign(env, body)}`; };
+async function checkTicket(env, ticket) {
+  const [uid, exp, sig] = String(ticket ?? '').split('.');
+  if (!/^\d{1,25}$/.test(uid ?? '') || !/^\d{9,11}$/.test(exp ?? '') || !sig || !env.DISCORD_TOKEN) return null;
+  if (+exp < Date.now() / 1000) return 'expired';
+  const good = await sign(env, `${uid}.${exp}`);
+  let diff = good.length ^ sig.length; for (let n = 0; n < good.length; n++) diff |= good.charCodeAt(n) ^ (sig.charCodeAt(n) || 0);
+  return diff ? null : { uid };
+}
+async function cmdReplay(i, env) {
+  const url = `${env.SITE_URL}#/matches?t=${await makeTicket(env, actor(i))}`;
+  return json({ type: 4, data: { flags: EPHEMERAL, content: `🎬 아래 버튼으로 사이트를 열고 리플레이 파일(.rofl)을 골라주세요.\n-# 이 링크는 ${LINK_HOURS}시간 동안 쓸 수 있고, 나에게만 보여요. 파일은 보통 \`문서\\League of Legends\\Replays\` 폴더에 있어요.`,
+    components: [row({ type: 2, style: 5, label: '리플레이 올리기', url })] } });
+}
+
 /* ---------- 리플레이 등록 (사이트에서 결과 요약만 보내요) ---------- */
 const riotNorm = (s) => String(s ?? '').toLowerCase().replace(/\s/g, '');
 const toKst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19) + '+09:00';
@@ -251,7 +273,7 @@ function resultCard(env, rule, m, P) {
   return `🏆 **${rule.emoji} ${rule.name}** 결과 · ${Math.round(m.duration / 60)}분\n\n🟦 **블루${won('blue')}**\n${line('blue')}\n\n🟥 **레드${won('red')}**\n${line('red')}\n\n${env.SITE_URL}#/matches`;
 }
 
-async function saveReplay(env, input) {
+async function saveReplay(env, input, by) {
   const [pl, ma, ru] = await Promise.all([read(env, 'players'), read(env, 'matches'), read(env, 'rulesets')]);
   const R = Object.fromEntries(ru.data.map((r) => [r.id, r]));
   const c = cleanReplay(input, R);
@@ -275,7 +297,7 @@ async function saveReplay(env, input) {
   const key = (t) => [...t.blue, ...t.red].map((e) => e.player).sort().join(',');
   const old = matches.filter((m) => m.source === 'discord' && !m.replayId && key(m.teams) === key(teams) && Math.abs(Date.parse(m.date) - Date.parse(c.date)) < 3 * 864e5).at(-1);
   const match = old ?? { id: 'r' + c.gameId, date: c.date, ruleset: c.ruleset, source: 'replay' };
-  Object.assign(match, { winner: c.winner, duration: c.duration, teams }, old ? { replayId: c.gameId } : {});
+  Object.assign(match, { winner: c.winner, duration: c.duration, teams, by }, old ? { replayId: c.gameId } : {});
   if (!old) matches.push(match);
 
   if (touched) await write(env, 'players', JSON.stringify(players, null, 2) + '\n', pl.sha, `봇: 리플레이 ${c.gameId} 선수 정보`);
@@ -289,11 +311,12 @@ async function handleReplay(request, env, ctx) {
   const reply = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...cors } });
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return reply(405, { error: 'POST 만 받아요' });
-  if (!env.UPLOAD_KEY) return reply(503, { error: '올리기 암호(UPLOAD_KEY)가 아직 설정되지 않았어요.' });
   const body = await request.json().catch(() => null);
-  if (!body || typeof body.key !== 'string' || body.key !== env.UPLOAD_KEY) return reply(401, { error: '암호가 달라요.' });
+  const ticket = await checkTicket(env, body?.ticket);
+  if (ticket === 'expired') return reply(401, { error: '올리기 링크가 만료됐어요. 디스코드에서 /리플레이 를 다시 쳐주세요.' });
+  if (!ticket) return reply(401, { error: '올리기 링크가 필요해요. 디스코드에서 /리플레이 를 쳐주세요.' });
   try {
-    const res = await saveReplay(env, body.match);
+    const res = await saveReplay(env, body.match, ticket.uid);
     if (env.RESULT_WEBHOOK) ctx.waitUntil(fetch(env.RESULT_WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ content: resultCard(env, res.rule, res.match, Object.fromEntries(res.players.map((p) => [p.id, p]))), allowed_mentions: { parse: [] } }) }).catch(() => {}));
     return reply(200, { ok: true, merged: res.merged, match: res.match, players: res.players, added: res.added.map((p) => p.name) });
@@ -382,6 +405,7 @@ export default {
         if (i.data.name === '내전') return await cmdNaejeon(i, env);
         if (i.data.name === '랭킹') return await cmdRank(i, env);
         if (i.data.name === '모집') return await cmdRecruit(i, env);
+        if (i.data.name === '리플레이') return await cmdReplay(i, env);
         if (i.data.name === '등록') return later(i, ctx, { type: 5, data: { flags: EPHEMERAL } }, () => doRegister(i, env));
       }
       if (i.type === 3) {

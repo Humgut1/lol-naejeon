@@ -2,7 +2,7 @@
 import { POS, POS_KO, MVP_KO, tierLabel, computeStats, champStats, mvp, balance as coreBalance } from './core.js';
 import { readRofl } from './rofl.js';
 const BOT = 'https://lol-naejeon-bot.jd-compare.workers.dev'; // 리플레이 결과를 받아 기록하는 봇 서버
-const KEY = 'naejeon.key';
+const KEY = 'naejeon.ticket'; // 디스코드 /리플레이 로 받은 올리기 링크의 표식
 const POOL_KO = { sr: '협곡', aram: '칼바람' };
 const LS = 'naejeon.local.v1';
 
@@ -33,8 +33,16 @@ const S = {
   P: {}, R: {}, st: {},
   sel: new Set(), rule: 'standard', result: null, opt: 0,
   pool: 'sr', filter: 'all', rankTab: 'player', minG: 1,
-  up: null, key: localStorage.getItem(KEY) ?? '',
+  up: null, ticket: localStorage.getItem(KEY) ?? '',
 };
+// 올리기 링크(#/matches?t=…)로 들어왔으면 표식을 기억해 두고 주소에서는 지워요.
+function grabTicket() {
+  const [path, query] = location.hash.split('?');
+  const t = new URLSearchParams(query ?? '').get('t');
+  if (t) { S.ticket = t; localStorage.setItem(KEY, t); history.replaceState(null, '', location.pathname + path); }
+}
+grabTicket();
+const ticketOk = () => +(S.ticket.split('.')[1] ?? 0) > Date.now() / 1000;
 
 /* ---------- 데이터 ---------- */
 async function load() {
@@ -150,18 +158,19 @@ function upMatch() {
 function uploadCard() {
   const u = S.up;
   const pick = `<label class="${btn('sm')}" style="cursor:pointer"><input type="file" id="rofl" accept=".rofl" hidden>${u ? '다른 파일' : '파일 고르기'}</label>`;
-  if (!u) return `<section class="card"><div class="row between"><div><h2>🎬 리플레이 올리기</h2><p class="small muted">.rofl 파일에서 결과표만 읽어요. 파일 자체는 어디에도 올라가지 않아요.</p></div>${pick}</div></section>`;
+  const need = ticketOk() ? '' : `<p class="small" style="margin-top:8px">${badge(S.ticket ? '링크 만료' : '올리기 링크 필요', 'carrot')} 디스코드에서 <code>/리플레이</code> 를 치고, 봇이 주는 버튼으로 이 페이지를 열어주세요.</p>`;
+  if (!u) return `<section class="card"><div class="row between"><div><h2>🎬 리플레이 올리기</h2><p class="small muted">.rofl 파일에서 결과표만 읽어요. 파일 자체는 어디에도 올라가지 않아요.</p></div>${pick}</div>${need}</section>`;
   const m = upMatch(), unknown = [...m.teams.blue, ...m.teams.red].filter((e) => e.unknown);
   return `<section class="card"><div class="row between"><h2>🎬 이 경기를 등록할까요?</h2>${pick}</div>
     <p class="small muted" style="margin:4px 0 10px">${esc(u.name)}</p>
     ${matchCard(m, true)}
     ${unknown.length ? `<p class="small muted" style="margin-top:8px">${badge('미등록', 'carrot')} ${unknown.length}명은 롤 닉네임으로 임시 기록돼요. 나중에 <code>/등록</code> 에 같은 롤닉네임을 넣으면 기록이 이어져요.</p>` : ''}
     <div class="chips" style="margin-top:12px">${S.rulesets.filter((r) => r.method !== 'captain').map((r) => chip(r.id === u.rule, 'uprule', r.id, `${r.emoji} ${esc(r.name)}`)).join('')}</div>
+    ${need}
     <div class="row" style="margin-top:12px">
-      <input class="field" id="upkey" type="password" placeholder="올리기 암호" value="${esc(S.key)}" autocomplete="off">
       <span style="flex:1"></span>
       <button class="${btn('sm')}" data-act="upcancel">취소</button>
-      <button class="${btn('primary sm')}" data-act="upsend" ${u.busy ? 'disabled' : ''}>${u.busy ? '등록 중…' : '등록하기'}</button>
+      <button class="${btn('primary sm')}" data-act="upsend" ${u.busy || !ticketOk() ? 'disabled' : ''}>${u.busy ? '등록 중…' : '등록하기'}</button>
     </div></section>`;
 }
 
@@ -177,15 +186,14 @@ async function pickReplay(file) {
 
 async function sendReplay() {
   const u = S.up;
-  if (!S.key) return toast('올리기 암호를 입력해 주세요');
+  if (!ticketOk()) return toast('디스코드에서 /리플레이 로 올리기 링크를 받아주세요');
   u.busy = true; render();
   try {
     const players = u.sum.players.map(({ champId, ...p }) => ({ ...p, champion: champName(champId) }));
     const r = await fetch(BOT + '/replay', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ key: S.key, match: { gameId: u.sum.gameId, date: u.date, duration: u.sum.duration, ruleset: u.rule, players } }) });
+      body: JSON.stringify({ ticket: S.ticket, match: { gameId: u.sum.gameId, date: u.date, duration: u.sum.duration, ruleset: u.rule, players } }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error ?? `등록 실패 (${r.status})`);
-    localStorage.setItem(KEY, S.key);
     // 사이트 데이터는 1~2분 뒤에 갱신되니, 지금 화면에는 바로 넣어서 보여줘요.
     for (const p of j.players) { const i = S.players.findIndex((x) => x.id === p.id); if (i < 0) S.players.push(p); else S.players[i] = p; }
     S.P = Object.fromEntries(S.players.map((p) => [p.id, p]));
@@ -384,8 +392,7 @@ document.addEventListener('click', (ev) => {
   if (typeof after === 'function') after();
 });
 document.addEventListener('change', (ev) => { if (ev.target.id === 'rofl' && ev.target.files[0]) pickReplay(ev.target.files[0]); });
-document.addEventListener('input', (ev) => { if (ev.target.id === 'upkey') S.key = ev.target.value; });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') $('#sheet').hidden = true; });
-window.addEventListener('hashchange', () => { $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { grabTicket(); $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
 
 load().then(render).catch((e) => { $('#app').innerHTML = `<p class="empty">데이터를 불러오지 못했어요 (${esc(e.message)})</p>`; });
