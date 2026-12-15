@@ -105,6 +105,9 @@ async function doRegister(i, env) {
   // 리플레이로 먼저 만들어진 임시 선수(미등록)가 같은 롤닉네임이면 그 기록을 그대로 이어받아요.
   const rid = riotNorm(riot?.riotId ?? riotId);
   let p = players.find((x) => x.discordId === target) ?? (rid ? players.find((x) => x.guest && riotNorm(x.riotId) === rid) : undefined);
+  // 한 롤 계정은 한 사람만 쓸 수 있어요 (리플레이에서 선수를 롤닉네임으로 찾기 때문이에요).
+  const taken = rid ? players.find((x) => !x.guest && x.discordId !== target && riotNorm(x.riotId) === rid) : null;
+  if (taken) return `그 롤닉네임은 이미 **${taken.name}** 님이 등록했어요. 본인 롤닉네임을 넣어주세요.`;
   const isNew = !p || !!p.guest;
   if (p?.guest) { p.discordId = target; delete p.guest; }
   if (!p) {
@@ -112,6 +115,7 @@ async function doRegister(i, env) {
     p = { id: 'p' + String(next).padStart(2, '0'), discordId: target };
     players.push(p);
   }
+  if (riotId && p.riotId && riotNorm(p.riotId) !== rid) delete p.rpuuid; // 롤 계정을 바꾸면 예전 계정과의 연결은 끊어요
   Object.assign(p, { name, tier, main, sub, ...(riotId ? { riotId: riot?.riotId ?? riotId } : {}), ...(riot?.champs.length ? { champs: riot.champs } : {}) });
   if (division) p.division = division; else delete p.division;
   await write(env, 'players', JSON.stringify(players, null, 2) + '\n', sha, `봇: ${name} ${isNew ? '등록' : '정보 수정'}`);

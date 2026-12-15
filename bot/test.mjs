@@ -190,6 +190,10 @@ assert.deepEqual([mergedM.id, mergedM.ruleset, mergedM.winner, mergedM.replayId,
 assert.equal((await post({ ticket, match: { ...replayM, gameId: '8504026697' } })).status, 409);
 await Promise.all(pending.splice(0));
 
+// 다른 사람이 이미 쓰는 롤닉네임으로는 등록할 수 없어요
+env.RIOT_API_KEY = ''; await reg([{ name: '롤닉네임', value: '처음 온 사람 #KR1' }, { name: '티어', value: '골드' }], '6262'); env.RIOT_API_KEY = 'riot-key';
+assert.match(patches.at(-1).content, /이미 \*\*자동\*\* 님이 등록/);
+
 r = await send({ type: 2, data: { name: '랭킹' } });
 assert.match(r.data.content, /🥇/);
 console.log('\n모든 테스트 통과');
