@@ -17,7 +17,7 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `data/players.json` | `id`, `name`, `tier`, `main`/`sub`(TOP·JGL·MID·ADC·SUP) |
+| `data/players.json` | `id`, `name`, `tier`, `division`(선택), `champs`(선택, 주 챔피언), `main`/`sub`(TOP·JGL·MID·ADC·SUP) |
 | `data/matches.json` | `id`, `date`, `ruleset`, `winner`(blue·red), `duration`(초), `teams.blue/red[]` = `player`, `pos`, `champion`, `k`, `d`, `a` |
 | `data/rulesets.json` | `pool`(sr·aram·null=통계 제외), `method`(tier·captain), `positions`(prefer·none·random·offrole) |
 

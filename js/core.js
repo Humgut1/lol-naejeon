@@ -1,13 +1,15 @@
 // 사이트와 디스코드 봇이 같이 쓰는 순수 로직 (전적 통계, 티어 기준 팀 밸런싱)
 export const POS = ['TOP', 'JGL', 'MID', 'ADC', 'SUP'];
 export const POS_KO = { TOP: '탑', JGL: '정글', MID: '미드', ADC: '원딜', SUP: '서폿' };
-export const TIER_SEED = { 아이언: 800, 브론즈: 950, 실버: 1100, 골드: 1250, 플래티넘: 1400, 에메랄드: 1550, 다이아: 1700, 마스터: 1900 };
+export const TIER_SEED = { 아이언: 800, 브론즈: 950, 실버: 1100, 골드: 1250, 플래티넘: 1400, 에메랄드: 1550, 다이아: 1700, 마스터: 1900, 그랜드마스터: 2050, 챌린저: 2200 };
+const DIV_BONUS = { IV: 0, III: 37, II: 75, I: 112 }; // 같은 티어 안에서 단계(IV~I)만큼 더해요
 
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 /* ---------- 통계 ---------- */
 // 밸런싱 점수는 티어로만 정해요 (경기 결과로 점수를 올리고 내리지 않아요).
-export const tierScore = (p) => TIER_SEED[p.tier] ?? p.seed ?? 1250;
+export const tierScore = (p) => (TIER_SEED[p.tier] ?? p.seed ?? 1250) + (DIV_BONUS[p.division] ?? 0);
+export const tierLabel = (p) => (p.division ? `${p.tier} ${p.division}` : p.tier);
 
 // R = 룰 id → 룰. pool 이 있는 룰의 경기만 협곡/칼바람 전적(pg)에 집계해요.
 export function computeStats(players, matches, R) {

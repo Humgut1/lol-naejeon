@@ -1,5 +1,5 @@
 // 내전 도우미 — 빌드 없이 돌아가는 정적 앱. 데이터는 data/*.json 에서 읽어요.
-import { POS, POS_KO, computeStats, balance as coreBalance } from './core.js';
+import { POS, POS_KO, tierLabel, computeStats, balance as coreBalance } from './core.js';
 const POOL_KO = { sr: '협곡', aram: '칼바람' };
 const LS = 'naejeon.local.v1';
 
@@ -75,7 +75,7 @@ function viewTeam() {
   const roster = [...S.players].sort((a, b) => S.st[b.id].score - S.st[a.id].score).map((p) => `
     <button class="pcard ${S.sel.has(p.id) ? 'on' : ''}" data-act="toggle" data-id="${p.id}">
       <span><b>${esc(p.name)}</b><span class="check">✓</span></span>
-      <span class="meta">${esc(p.tier)} · ${POS_KO[p.main]}/${POS_KO[p.sub]}</span>
+      <span class="meta">${esc(tierLabel(p))} · ${POS_KO[p.main]}/${POS_KO[p.sub]}</span>
     </button>`).join('');
 
   return `${sampleBanner()}
@@ -99,15 +99,15 @@ function viewResult(rule) {
     const [c1, c2] = res.captains;
     return `<section class="card" id="result">
       <h2>👑 팀장 드래프트</h2><p class="sub">티어가 낮은 팀장부터 1-2-2-2-1 순서로 뽑아요.</p>
-      <div class="vs">${[[c1, 'blue', '블루'], [c2, 'red', '레드']].map(([c, cls, nm]) => `<div class="team ${cls}"><h3>${nm} 팀장</h3><ul><li><span class="nm">${esc(c.name)}</span><span class="rt">${esc(c.tier)}</span></li></ul></div>`).join('')}</div>
+      <div class="vs">${[[c1, 'blue', '블루'], [c2, 'red', '레드']].map(([c, cls, nm]) => `<div class="team ${cls}"><h3>${nm} 팀장</h3><ul><li><span class="nm">${esc(c.name)}</span><span class="rt">${esc(tierLabel(c))}</span></li></ul></div>`).join('')}</div>
       <h3 style="font-size:14px;margin-top:16px">픽 순서</h3>
       <div class="draft">${res.order.map((c, i) => `${badge(`${i + 1}픽 ${esc(c.name)}`, c === c1 ? 'blue' : 'red')}`).join('')}</div>
       <h3 style="font-size:14px;margin-top:16px">뽑을 수 있는 사람</h3>
-      <div class="draft">${res.rest.map((p) => `${badge(`${esc(p.name)} · ${esc(p.tier)} · ${POS_KO[p.main]}`)}`).join('')}</div>
+      <div class="draft">${res.rest.map((p) => `${badge(`${esc(p.name)} · ${esc(tierLabel(p))} · ${POS_KO[p.main]}`)}`).join('')}</div>
     </section>`;
   }
   const o = res.options[S.opt];
-  const team = (t, cls, nm) => `<div class="team ${cls}"><h3><span>${nm}</span><span class="num">티어 점수 ${Math.round(t.avg)}</span></h3><ul>${t.members.map((m) => `<li>${posTag(m.p, m.pos)}<span class="nm">${esc(m.p.name)}</span><span class="rt">${esc(m.p.tier)}</span></li>`).join('')}</ul></div>`;
+  const team = (t, cls, nm) => `<div class="team ${cls}"><h3><span>${nm}</span><span class="num">티어 점수 ${Math.round(t.avg)}</span></h3><ul>${t.members.map((m) => `<li>${posTag(m.p, m.pos)}<span class="nm">${esc(m.p.name)}</span><span class="rt">${esc(tierLabel(m.p))}</span></li>`).join('')}</ul></div>`;
   return `<section class="card" id="result">
     <div class="row between"><h2>${rule.emoji} 이렇게 나눠봤어요</h2>
       <div class="chips">${res.options.map((x, i) => `${chip(i === S.opt, 'opt', `${i}`, `${i + 1}안`)}`).join('')}</div></div>
@@ -160,7 +160,7 @@ function viewRank() {
     const x = S.st[p.id], g = x.pg[pool];
     return `<button class="rrow" data-act="player" data-id="${p.id}">
       <span class="no">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span>
-      <span class="who"><b>${esc(p.name)}</b> ${badge(`${esc(p.tier)}`)}
+      <span class="who"><b>${esc(p.name)}</b> ${badge(`${esc(tierLabel(p))}`)}
         <span class="meta num"><span>${POS_KO[p.main]}</span><span>${g.g ? `${g.w}승 ${g.g - g.w}패 · ${pct(g.w, g.g)}%` : '기록 없음'}</span><span class="form">${x.form.slice(-5).map((w) => `<i class="${w ? 'w' : ''}"></i>`).join('')}</span></span></span>
       <span class="score num"><b>${g.w}승</b><div class="small muted">${g.g}판</div></span>
     </button>`;
@@ -194,9 +194,10 @@ function playerSheet(id) {
   const duo = Object.entries(x.duo).filter(([, v]) => v.g >= 3).sort((a, b) => b[1].w / b[1].g - a[1].w / a[1].g);
   const duoObj = Object.fromEntries([...duo.slice(0, 3), ...(duo.length > 4 ? [duo.at(-1)] : [])]);
   return `<h2>${esc(p.name)}</h2>
-    <p class="row" style="margin-top:6px">${badge(`${esc(p.tier)}`, 'carrot')}${badge(`주 ${POS_KO[p.main]}`)}${badge(`부 ${POS_KO[p.sub]}`)}</p>
+    <p class="row" style="margin-top:6px">${badge(`${esc(tierLabel(p))}`, 'carrot')}${badge(`주 ${POS_KO[p.main]}`)}${badge(`부 ${POS_KO[p.sub]}`)}</p>
+    ${p.champs?.length ? `<p class="row small" style="margin-top:10px"><span class="muted">주 챔피언</span>${p.champs.map((c) => `<span class="row" style="gap:4px">${champIcon(c)}${esc(c)}</span>`).join('')}</p>` : ''}
     <div class="kpis num">
-      <div class="kpi"><b>${esc(p.tier)}</b><span>티어</span></div>
+      <div class="kpi"><b>${esc(tierLabel(p))}</b><span>티어</span></div>
       <div class="kpi"><b>${x.g}</b><span>경기</span></div>
       <div class="kpi"><b>${pct(x.w, x.g)}%</b><span>${x.w}승 ${x.g - x.w}패</span></div>
       <div class="kpi"><b>${kda(x)}</b><span>KDA</span></div>

@@ -2,7 +2,7 @@
 // 데이터는 GitHub 저장소의 data/*.json 이 원본이고, 봇은 거기에 커밋만 해요.
 import { verifyKey } from 'discord-interactions';
 import { buildCommands } from './commands.js';
-import { POS, POS_KO, computeStats, balance } from '../../js/core.js';
+import { POS, POS_KO, tierLabel, computeStats, balance } from '../../js/core.js';
 
 const EPHEMERAL = 64;
 const json = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
@@ -39,7 +39,7 @@ const row = (...components) => ({ type: 1, components });
 
 function teamMessage(rule, option, optIndex, ids) {
   const withPos = option.blue.members.some((m) => m.pos);
-  const line = (t) => t.members.map((m) => `${m.pos ? `\`${POS_KO[m.pos]}\` ` : ''}**${m.p.name}** (${m.p.tier})`).join(withPos ? '\n' : ' · ');
+  const line = (t) => t.members.map((m) => `${m.pos ? `\`${POS_KO[m.pos]}\` ` : ''}**${m.p.name}** (${tierLabel(m.p)})`).join(withPos ? '\n' : ' · ');
   const order = [...option.blue.members, ...option.red.members].map((m) => m.p.id).join(',');
   return {
     content: `${rule.emoji} **${rule.name}** · ${optIndex + 1}안\n\n🟦 **블루**\n${line(option.blue)}\n\n🟥 **레드**\n${line(option.red)}`,
@@ -91,8 +91,16 @@ async function doRegister(i, env) {
   const member = i.data.resolved?.members?.[target] ?? (target === i.member?.user?.id ? i.member : null);
   const user = i.data.resolved?.users?.[target] ?? i.member?.user ?? i.user;
   const name = (opt(i, '이름') ?? member?.nick ?? user.global_name ?? user.username).slice(0, 20);
-  const tier = opt(i, '티어'), main = opt(i, '주포지션'), sub = opt(i, '부포지션'), riotId = opt(i, '롤닉네임');
+  const main = opt(i, '주포지션'), sub = opt(i, '부포지션'), riotId = opt(i, '롤닉네임');
   if (main === sub) return '주 포지션과 부 포지션은 서로 달라야 해요.';
+  // 롤닉네임이 있으면 Riot API 로 티어와 주 챔피언을 불러오고, 직접 고른 티어가 있으면 그게 우선이에요.
+  let riot = null, note = '';
+  if (riotId && env.RIOT_API_KEY) {
+    try { riot = await riotLookup(env, riotId); } catch (e) { note = `\n-# 자동 조회 실패: ${e.message}`; }
+  }
+  const tier = opt(i, '티어') ?? riot?.tier;
+  if (!tier) return `티어를 알 수 없어요. \`티어\` 칸을 직접 골라주세요.${riot ? ' (이번 시즌 랭크 기록이 없어요)' : ''}${note}`;
+  const division = opt(i, '티어') ? null : riot?.division ?? null;
   const { data: players, sha } = await read(env, 'players');
   let p = players.find((x) => x.discordId === target);
   const isNew = !p;
@@ -101,9 +109,41 @@ async function doRegister(i, env) {
     p = { id: 'p' + String(next).padStart(2, '0'), discordId: target };
     players.push(p);
   }
-  Object.assign(p, { name, tier, main, sub, ...(riotId ? { riotId } : {}) });
+  Object.assign(p, { name, tier, main, sub, ...(riotId ? { riotId: riot?.riotId ?? riotId } : {}), ...(riot?.champs.length ? { champs: riot.champs } : {}) });
+  if (division) p.division = division; else delete p.division;
   await write(env, 'players', JSON.stringify(players, null, 2) + '\n', sha, `봇: ${name} ${isNew ? '등록' : '정보 수정'}`);
-  return `✅ **${name}** ${isNew ? '등록 완료!' : '정보를 수정했어요'} · ${tier} · 주 ${POS_KO[main]} / 부 ${POS_KO[sub]}`;
+  return `✅ **${name}** ${isNew ? '등록 완료!' : '정보를 수정했어요'} · ${tierLabel(p)} · 주 ${POS_KO[main]} / 부 ${POS_KO[sub]}${p.champs?.length ? ` · 주챔 ${p.champs.join(', ')}` : ''}${note}`;
+}
+
+/* ---------- Riot API (등록할 때 티어·주 챔피언 조회용으로만 써요) ---------- */
+const TIER_KO = { IRON: '아이언', BRONZE: '브론즈', SILVER: '실버', GOLD: '골드', PLATINUM: '플래티넘', EMERALD: '에메랄드', DIAMOND: '다이아', MASTER: '마스터', GRANDMASTER: '그랜드마스터', CHALLENGER: '챌린저' };
+
+async function riotLookup(env, riotId) {
+  const [gameName, tagLine] = riotId.split('#').map((x) => x.trim());
+  if (!gameName || !tagLine) throw new Error('롤닉네임은 `이름#태그` 형식으로 적어주세요');
+  const get = async (url) => {
+    const r = await fetch(url, { headers: { 'X-Riot-Token': env.RIOT_API_KEY } });
+    if (!r.ok) throw new Error(r.status === 404 ? '그 롤닉네임을 찾지 못했어요' : `Riot API 응답 ${r.status}`);
+    return r.json();
+  };
+  const acc = await get(`https://asia.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`);
+  const kr = 'https://kr.api.riotgames.com/lol';
+  const [entries, mastery, names] = await Promise.all([
+    get(`${kr}/league/v4/entries/by-puuid/${acc.puuid}`),
+    get(`${kr}/champion-mastery/v4/champion-masteries/by-puuid/${acc.puuid}/top?count=3`),
+    championNames(),
+  ]);
+  const e = entries.find((q) => q.queueType === 'RANKED_SOLO_5x5') ?? entries.find((q) => q.queueType === 'RANKED_FLEX_SR');
+  const apex = e && ['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(e.tier);
+  return { riotId: `${acc.gameName}#${acc.tagLine}`, tier: e ? TIER_KO[e.tier] ?? null : null, division: e && !apex ? e.rank : null,
+    champs: mastery.map((x) => names[x.championId]).filter(Boolean) };
+}
+// 챔피언 번호 → 한글 이름 (Data Dragon, 키 필요 없음)
+async function championNames() {
+  const dd = 'https://ddragon.leagueoflegends.com';
+  const [ver] = await fetch(`${dd}/api/versions.json`).then((r) => r.json());
+  const { data } = await fetch(`${dd}/cdn/${ver}/data/ko_KR/champion.json`).then((r) => r.json());
+  return Object.fromEntries(Object.values(data).map((c) => [c.key, c.name]));
 }
 
 /* ---------- 버튼 · 선택 ---------- */

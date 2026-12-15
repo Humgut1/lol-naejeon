@@ -17,6 +17,13 @@ const patches = [];
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   if (url.startsWith('https://discord.com/')) { patches.push(JSON.parse(init.body)); return new Response('{}'); }
+  if (url.includes('api.riotgames.com')) {
+    assert.equal(init.headers['X-Riot-Token'], 'riot-key');
+    if (url.includes('/accounts/by-riot-id/')) return url.includes(encodeURIComponent('없는사람')) ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ puuid: 'PU', gameName: 'Hide on bush', tagLine: 'KR1' }));
+    if (url.includes('/league/v4/entries/by-puuid/PU')) return new Response(JSON.stringify([{ queueType: 'RANKED_FLEX_SR', tier: 'GOLD', rank: 'I' }, { queueType: 'RANKED_SOLO_5x5', tier: 'EMERALD', rank: 'II' }]));
+    if (url.includes('/champion-masteries/by-puuid/PU/top')) return new Response(JSON.stringify([{ championId: 103 }, { championId: 64 }]));
+  }
+  if (url.includes('ddragon')) return new Response(JSON.stringify(url.endsWith('versions.json') ? ['1.0.0'] : { data: { Ahri: { key: '103', name: '아리' }, LeeSin: { key: '64', name: '리 신' } } }));
   const f = files[url.match(/data\/(\w+)\.json/)[1]];
   if (init.method === 'PUT') {
     const b = JSON.parse(init.body);
@@ -94,6 +101,23 @@ console.log(patches.at(-1).content);
 r = await send({ type: 2, data: { name: '등록', options: [{ name: '티어', value: '다이아' }, { name: '주포지션', value: 'ADC' }, { name: '부포지션', value: 'SUP' }] }, member: { nick: '새친구', user: { id: '7777', username: 'newbie' } } });
 const upd = JSON.parse(files.players.text).at(-1);
 assert.deepEqual([JSON.parse(files.players.text).length, upd.tier, upd.main], [players.length + 1, '다이아', 'ADC']);
+
+// Riot 자동 조회
+env.RIOT_API_KEY = 'riot-key';
+const reg = (options, id) => send({ type: 2, data: { name: '등록', options: [{ name: '주포지션', value: 'MID' }, { name: '부포지션', value: 'TOP' }, ...options] }, member: { nick: '자동', user: { id, username: 'auto' } } });
+await reg([{ name: '롤닉네임', value: 'hide on bush#kr1' }], '8888');
+let auto = JSON.parse(files.players.text).at(-1);
+assert.deepEqual([auto.tier, auto.division, auto.champs, auto.riotId], ['에메랄드', 'II', ['아리', '리 신'], 'Hide on bush#KR1']);
+console.log(patches.at(-1).content);
+await reg([{ name: '롤닉네임', value: 'hide on bush#kr1' }, { name: '티어', value: '골드' }], '8888');
+auto = JSON.parse(files.players.text).at(-1);
+assert.deepEqual([auto.tier, auto.division, auto.champs.length], ['골드', undefined, 2]);
+await reg([{ name: '롤닉네임', value: '없는사람#KR1' }], '9990');
+assert.match(patches.at(-1).content, /티어를 알 수 없어요[\s\S]*찾지 못했어요/);
+await reg([{ name: '롤닉네임', value: '태그없음' }, { name: '티어', value: '실버' }], '9991');
+assert.match(patches.at(-1).content, /등록 완료[\s\S]*자동 조회 실패/);
+await reg([], '9992');
+assert.match(patches.at(-1).content, /티어를 알 수 없어요/);
 
 r = await send({ type: 2, data: { name: '랭킹' } });
 assert.match(r.data.content, /🥇/);
