@@ -1,0 +1,52 @@
+[
+  {
+    "id": "standard",
+    "name": "일반 내전",
+    "emoji": "⚔️",
+    "desc": "소환사의 협곡 5:5. 주/부 포지션을 최대한 맞추면서 레이팅 합이 비슷하게 팀을 나눠요.",
+    "pool": "sr",
+    "method": "mmr",
+    "positions": "prefer",
+    "notes": ["토너먼트 드래프트", "진 팀이 다음 판 진영 선택"]
+  },
+  {
+    "id": "captain",
+    "name": "팀장 드래프트",
+    "emoji": "👑",
+    "desc": "레이팅 상위 두 명이 팀장이 되어 스네이크 방식(1-2-2-2-1)으로 팀원을 뽑아요.",
+    "pool": "sr",
+    "method": "captain",
+    "positions": "none",
+    "notes": ["레이팅이 낮은 팀장이 선픽", "포지션은 팀 안에서 자유롭게"]
+  },
+  {
+    "id": "aram",
+    "name": "칼바람 내전",
+    "emoji": "❄️",
+    "desc": "무작위 총력전. 포지션 없이 칼바람 전용 레이팅으로만 밸런스를 맞춰요.",
+    "pool": "aram",
+    "method": "mmr",
+    "positions": "none",
+    "notes": ["리롤 자유", "협곡 레이팅에는 영향 없음"]
+  },
+  {
+    "id": "random-pos",
+    "name": "포지션 랜덤",
+    "emoji": "🎲",
+    "desc": "팀은 레이팅으로 맞추고, 포지션은 주사위에 맡겨요. 재미용이라 레이팅에는 반영하지 않아요.",
+    "pool": null,
+    "method": "mmr",
+    "positions": "random",
+    "notes": ["포지션 교환 금지", "레이팅 미반영"]
+  },
+  {
+    "id": "offrole",
+    "name": "주포 금지",
+    "emoji": "🙃",
+    "desc": "아무도 자기 주 포지션에 갈 수 없어요. 부 포지션도 가급적 피해서 배정해요.",
+    "pool": null,
+    "method": "mmr",
+    "positions": "offrole",
+    "notes": ["주 포지션 챔피언 픽 금지는 자율", "레이팅 미반영"]
+  }
+]
