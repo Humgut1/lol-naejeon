@@ -62,10 +62,19 @@
   },
   {
     "id": "p20",
-    "name": "Led Zeppelin",
+    "name": "하웅현",
     "riotId": "Led Zeppelin#Bonzo",
-    "guest": true,
-    "rpuuid": "50bb2961-ef47-5587-a8e3-aec10a131146"
+    "rpuuid": "50bb2961-ef47-5587-a8e3-aec10a131146",
+    "discordId": "1212777967617450014",
+    "tier": "에메랄드",
+    "main": "TOP",
+    "sub": "SUP",
+    "champs": [
+      "리 신",
+      "세트",
+      "베인"
+    ],
+    "division": "II"
   },
   {
     "id": "p21",
