@@ -166,3 +166,32 @@ code { background: var(--layer-2); padding: 1px 6px; border-radius: 6px; font-si
 .grade.gS { background: var(--carrot); color: #fff; }
 .grade.gA { color: var(--carrot); }
 .tbl tr[data-act]:hover td { background: var(--layer); }
+
+/* 통계: 명예의 전당 · 선수 카드 */
+.avatar { border-radius: 50%; flex: none; object-fit: cover; background: var(--layer-2); border: 2px solid var(--bg); box-shadow: 0 0 0 1.5px var(--stroke); }
+.avatar.ph { display: inline-flex; align-items: center; justify-content: center; font-weight: 800; color: var(--carrot); background: var(--carrot-weak); }
+.fames { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.fame { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 10px; border-radius: 16px; background: var(--layer); text-align: center; transition: transform .12s; min-width: 0; }
+button.fame:hover { transform: translateY(-2px); background: var(--carrot-weak); }
+.fame-t { font-size: 12.5px; font-weight: 800; color: var(--carrot); }
+.fame b { font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fame-v { font-size: 12px; color: var(--fg-mute); }
+.duo { display: flex; } .duo .avatar + .avatar { margin-left: -12px; }
+.rrow { grid-template-columns: 28px auto 1fr auto; }
+.rrow .side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.mini { display: flex; } .mini .cicon { width: 22px; height: 22px; margin-left: -5px; border: 1.5px solid var(--bg); }
+.wr { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.wrbar { flex: 1; max-width: 160px; height: 7px; border-radius: 999px; background: var(--red-weak); overflow: hidden; }
+.wrbar i { display: block; height: 100%; border-radius: 999px; background: var(--carrot); }
+.link { color: inherit; text-decoration: underline; font: inherit; }
+.hero { display: flex; align-items: flex-end; gap: 14px; min-height: 150px; margin: -24px -20px 0; padding: 18px 20px; border-radius: 24px 24px 0 0; background: var(--layer) center 20% / cover no-repeat; }
+.hero[style] { color: #fff; } .hero[style] h2 { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+.recent { display: flex; flex-direction: column; gap: 5px; }
+.rg { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; font-size: 13px; text-align: left; width: 100%; min-width: 0; }
+.rg.w { background: var(--blue-weak); } .rg.l { background: var(--red-weak); }
+.rg .res { font-weight: 800; width: 16px; } .rg.w .res { color: var(--blue); } .rg.l .res { color: var(--red); }
+.rg .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.statrow { display: grid; grid-template-columns: 130px 1fr 92px; align-items: center; gap: 10px; padding: 6px 0; font-size: 13.5px; }
+.statrow .sl { display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.statrow .wrbar { max-width: none; } .statrow .num { text-align: right; }
+@media (max-width: 520px) { .rrow .side .mini { display: none; } .statrow { grid-template-columns: 100px 1fr 84px; } }
