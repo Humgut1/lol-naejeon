@@ -19,6 +19,7 @@
 - `bot/src/index.js`, `bot/src/commands.js` — 봇 (`/등록` `/내전` `/모집` `/리플레이` `/랭킹`, 사이트의 리플레이 등록 요청 `/replay`)
 - `js/gspi.js` — 건스피(모의 투자) · BP 화면과 관리자 페이지 (`#/gspi`, `#/gspi/<종목>`, `#/admin`)
 - `bot/src/gspi.js` — 디스코드 로그인(`/auth/*`), 거래 · 관리자 API(`/gspi/*`), 10분마다 가격 갱신(cron)
+- `bot/src/guide.js`, `img/guide/*.png` — `/설명서`(관리자만)로 채널에 올리는 사용 설명 글과 캡쳐본. 기능이 바뀌면 글 · 그림을 고치고 배포 후 채널에서 다시 친다
 - `bot/src/bank.js` — 포인트 · 거래 기록 저장소 (Durable Object `Bank`, SQLite. 모든 변화가 `ledger` 한 표에 쌓임)
 - `bot/test.mjs`, `bot/fixtures/` — 봇 테스트와 샘플 데이터
 - `data/players.json`, `data/matches.json`, `data/rulesets.json` — 실제 기록 (원본)
@@ -56,3 +57,4 @@
 - 2026-12-16: 건스피 가격을 5배 레버리지 + 청산 방식으로 바꿈 (`main` 반영, 봇 배포함). 디스코드 로그인 설정(`DISCORD_CLIENT_SECRET`, Redirect)은 사용자가 끝냄. 환경 허용 호스트에 `humgut1.github.io` 추가 (실제 사이트 확인용).
 - 2026-12-16: 건스피 1주 단위 거래 · 자정 개장 · 포인트 10배. 사이트 전체 점검(Playwright로 모든 화면의 버튼 누르기, PC · 휴대폰, 팀 짜기 · 검색 · 리플레이 올리기 · 거래 · 관리자 흐름) — 오류 없음.
 - 2026-12-16: 건스피 탭에 포인트 대시보드(내전으로 번 BP · 투자 손익 · 총 자산, 정렬 3가지) 추가. 투자 손익 1등(이익이 난 사람만)은 칭호 "📈 건스피 큰손" (`js/gspi.js`의 `topInvestor`, 프로필 칭호에 표시).
+- 2026-12-16: `/설명서` 명령 추가 (웹후크 대신 봇이 직접 올림). 캡쳐본은 실제 사이트에서 찍었고 `chart.png`만 가짜 기록으로 그린 예시.

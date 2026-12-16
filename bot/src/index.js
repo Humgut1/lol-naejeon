@@ -2,6 +2,7 @@
 // 데이터는 GitHub 저장소의 data/*.json 이 원본이고, 봇은 거기에 커밋만 해요.
 import { verifyKey } from 'discord-interactions';
 import { buildCommands } from './commands.js';
+import { guide } from './guide.js';
 import { Bank } from './bank.js';
 import { hasBank, bank, syncEarn, handleGspi, onCron, sessionToken, isAdmin } from './gspi.js';
 import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp, riotNorm, findByRiot } from '../../js/core.js';
@@ -295,6 +296,18 @@ async function cmdAdmin(i, env) {
   return json({ type: 4, data: { flags: EPHEMERAL, content: '🛠️ 관리자 페이지예요. 이 링크는 나에게만 보이고, 누르면 이 브라우저에 로그인돼요.',
     components: [row({ type: 2, style: 5, label: '관리자 페이지 열기', url: `${env.SITE_URL}#/admin?s=${await sessionToken(env, actor(i))}` })] } });
 }
+// /설명서: 관리자가 친 채널에 사용 설명 글을 차례로 올려요 (첫 글은 바로, 나머지는 이어서).
+function cmdGuide(i, env, ctx) {
+  if (!isAdmin(env, actor(i))) return whisper('관리자만 쓸 수 있어요.');
+  const msgs = guide(env.SITE_URL).map((g) => ({ content: g.text, embeds: g.img ? [{ image: { url: `${env.SITE_URL}img/guide/${g.img}.png` } }] : [], allowed_mentions: { parse: [] } }));
+  ctx.waitUntil((async () => {
+    for (const m of msgs.slice(1)) {
+      await new Promise((r) => setTimeout(r, 900)); // 순서가 뒤섞이지 않게 하나씩
+      await fetch(`https://discord.com/api/v10/webhooks/${i.application_id}/${i.token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m) });
+    }
+  })());
+  return json({ type: 4, data: msgs[0] });
+}
 async function cmdReplay(i, env) {
   const url = `${env.SITE_URL}#/matches?t=${await makeTicket(env, actor(i))}`;
   return json({ type: 4, data: { flags: EPHEMERAL, content: `🎬 아래 버튼으로 사이트를 열고 리플레이 파일(.rofl)을 골라주세요.\n-# 이 링크는 ${LINK_HOURS}시간 동안 쓸 수 있고, 나에게만 보여요. 파일은 보통 \`문서\\League of Legends\\Replays\` 폴더에 있어요.`,
@@ -504,6 +517,7 @@ export default {
         if (i.data.name === '모집') return await cmdRecruit(i, env);
         if (i.data.name === '리플레이') return await cmdReplay(i, env);
         if (i.data.name === '관리자') return await cmdAdmin(i, env);
+        if (i.data.name === '설명서') return cmdGuide(i, env, ctx);
         if (i.data.name === '등록') return later(i, ctx, { type: 5, data: { flags: EPHEMERAL } }, () => doRegister(i, env));
       }
       if (i.type === 3) {
