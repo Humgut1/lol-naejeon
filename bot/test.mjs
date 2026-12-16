@@ -346,6 +346,17 @@ assert.match(r.data.content, /🥇/);
   assert.ok(me2.bal > t.bal + 500, '참가 점수를 올리면 잔액도 늘어요');
   assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: -5 } } })).status, 400);
   assert.ok((await J('/gspi/admin', { token: adminTok, body: { action: 'ledger' } })).rows.some((x) => x.kind === 'admin' && x.memo === '이벤트'));
+  // 레이팅 규칙: 관리자만 바꾸고, 누구나 볼 수 있어요
+  assert.equal((await J('/gspi/state')).mmr.kNew, 40);
+  assert.equal((await J('/gspi/admin', { token: tok, body: { action: 'mmr', mmr: { k: 30 } } })).status, 403);
+  assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmr', mmr: { k: 30, grades: [10, 5, 35, 65, 90] } } })).status, 400);
+  assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmr', mmr: { k: 30, perf: 0.5, grades: [10, 20, 40, 70, 90] } } })).mmr.k, 30);
+  assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrSeed', pid: meP.id, pos: 'TOP', value: 1777 } })).mmr.seeds[meP.id + '|TOP'], 1777);
+  { const mm = (await J('/gspi/state')).mmr; assert.deepEqual([mm.k, mm.kNew, mm.perf, mm.grades[0], mm.seeds[meP.id + '|TOP']], [30, 40, 0.5, 10, 1777]);
+    const { computeMMR, mmrConfig } = await import('../js/core.js');
+    assert.equal(computeMMR([{ id: meP.id, tier: '골드', main: 'TOP', sub: 'MID' }], [], {}, mmrConfig(mm)).lane.TOP[meP.id].r, 1777); }
+  assert.deepEqual((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrSeed', pid: meP.id, pos: 'TOP', value: null } })).mmr.seeds, {});
+  assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrSeed', pid: meP.id, pos: 'XXX', value: 1 } })).status, 400);
   // 종목토론방: 읽기는 누구나, 쓰기는 등록한 선수, 지우기는 쓴 사람이나 관리자
   assert.deepEqual((await J('/gspi/board?ticker=GSPA')).posts, []);
   assert.equal((await J('/gspi/board?ticker=NOPE')).status, 400);

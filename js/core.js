@@ -206,9 +206,12 @@ export function matchBP(m, R, cfg) {
 //  · 승패: 상대 팀과의 평균 점수 차이로 변동폭이 정해져요 (그 라인 첫 10판은 K 40, 이후 24)
 //  · 지표: 리플레이가 있으면 맞라인과 KDA · 딜량 · 골드 · 킬관여를 비교해 변동폭을 최대 ±20% 조절
 //  · since 이전 경기는 넣지 않아요. 등록한 선수는 주 · 부 포지션에 시작 점수(티어 기준)로 먼저 올라가 있어요 (사용자 결정 2026-12-16)
-export const MMR = { placement: 10, kNew: 40, k: 24, sub: -50, off: -150, perf: 0.2, minGames: 3, since: '2026-12-16T00:00:00+09:00' };
-export const GRADES = [['S+', 0.05], ['S', 0.15], ['A', 0.35], ['B', 0.65], ['C', 0.9], ['D', 1]];
-export const mmrSeed = (p, pos) => Math.round(tierScore(p) + (!p.main || p.main === pos ? 0 : p.sub === pos ? MMR.sub : MMR.off));
+export const MMR = { placement: 10, kNew: 40, k: 24, sub: -50, off: -150, perf: 0.2, minGames: 3, since: Date.parse('2026-12-16T00:00:00+09:00'), grades: [5, 15, 35, 65, 90], seeds: {} };
+export const MMR_KO = { kNew: '변동 폭 · 배치 중 (K)', k: '변동 폭 · 배치 뒤 (K)', placement: '배치 판수 (그 라인)', sub: '부 포지션 시작 점수 보정', off: '그 밖의 라인 시작 점수 보정', minGames: '등급이 붙는 최소 판수' };
+export const GRADE_NAMES = ['S+', 'S', 'A', 'B', 'C', 'D'];
+// 관리자 페이지에서 바꾼 값(c)을 기본값 위에 덮어요. seeds['선수 id|포지션'] = 관리자가 직접 정한 시작 점수.
+export const mmrConfig = (c) => ({ ...MMR, ...(c ?? {}), grades: c?.grades?.length === 5 ? c.grades : MMR.grades, seeds: c?.seeds ?? {} });
+export const mmrSeed = (p, pos, cfg = MMR) => cfg.seeds?.[p.id + '|' + pos] ?? Math.round(tierScore(p) + (!p.main || p.main === pos ? 0 : p.sub === pos ? cfg.sub : cfg.off));
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 // 맞라인과 비교한 활약도 (-1 ~ 1). 비교할 기록이 없으면 null.
 function lanePerf(m, side, e) {
@@ -221,13 +224,14 @@ function lanePerf(m, side, e) {
   return clamp1((rel(kda(e), kda(opp)) + rel(e.dmg, opp.dmg) + rel(e.gold ?? 0, opp.gold ?? 0) + rel(kp(e, side), kp(opp, other))) / 4 * 2);
 }
 // 결과: lane[포지션][선수 id] = { r, g, w, seed }, delta['경기 id|선수 id'] = { d, pos, r }, grade[포지션][선수 id] = { grade, rank, n }
-export function computeMMR(players, matches, R) {
+export function computeMMR(players, matches, R, cfg = MMR) {
   const P = Object.fromEntries(players.map((p) => [p.id, p]));
   const lane = Object.fromEntries(POS.map((k) => [k, {}])), delta = {};
-  const get = (pid, pos) => (lane[pos][pid] ??= { r: mmrSeed(P[pid], pos), seed: mmrSeed(P[pid], pos), g: 0, w: 0 });
+  const get = (pid, pos) => (lane[pos][pid] ??= { r: mmrSeed(P[pid], pos, cfg), seed: mmrSeed(P[pid], pos, cfg), g: 0, w: 0 });
   for (const p of players) if (!p.guest && p.tier) for (const pos of [p.main, p.sub]) if (POS.includes(pos)) get(p.id, pos);
+  for (const key of Object.keys(cfg.seeds ?? {})) { const [pid, pos] = key.split('|'); if (P[pid] && POS.includes(pos)) get(pid, pos); }
   for (const m of [...matches].sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || String(a.id).localeCompare(String(b.id)))) {
-    if (R[m.ruleset]?.pool !== 'sr' || Date.parse(m.date) < Date.parse(MMR.since)) continue;
+    if (R[m.ruleset]?.pool !== 'sr' || Date.parse(m.date) < cfg.since) continue;
     const sides = ['blue', 'red'].map((side) => ({ side, team: m.teams[side].filter((e) => P[e.player] && POS.includes(e.pos)) }));
     if (sides.some((s) => !s.team.length)) continue; // 라인 기록이 없는 경기는 건너뛰어요
     const avg = sides.map((s) => s.team.reduce((a, e) => a + get(e.player, e.pos).r, 0) / s.team.length);
@@ -235,8 +239,8 @@ export function computeMMR(players, matches, R) {
     sides.forEach((s, n) => {
       const win = m.winner === s.side, exp = 1 / (1 + 10 ** ((avg[1 - n] - avg[n]) / 400));
       for (const e of s.team) {
-        const x = get(e.player, e.pos), base = (x.g < MMR.placement ? MMR.kNew : MMR.k) * ((win ? 1 : 0) - exp), perf = lanePerf(m, s.side, e);
-        const d = Math.round(base * (1 + (perf ?? 0) * MMR.perf * (win ? 1 : -1)));
+        const x = get(e.player, e.pos), base = (x.g < cfg.placement ? cfg.kNew : cfg.k) * ((win ? 1 : 0) - exp), perf = lanePerf(m, s.side, e);
+        const d = Math.round(base * (1 + (perf ?? 0) * cfg.perf * (win ? 1 : -1)));
         changes.push([x, e, d, win]);
       }
     });
@@ -244,8 +248,8 @@ export function computeMMR(players, matches, R) {
   }
   const grade = {};
   for (const pos of POS) {
-    const list = Object.entries(lane[pos]).filter(([, x]) => x.g >= MMR.minGames).sort((a, b) => b[1].r - a[1].r);
-    grade[pos] = Object.fromEntries(list.map(([pid], i) => [pid, { rank: i + 1, n: list.length, grade: i === 0 ? 'S+' : GRADES.find(([, top]) => i / list.length < top)[0] }]));
+    const list = Object.entries(lane[pos]).filter(([, x]) => x.g >= cfg.minGames).sort((a, b) => b[1].r - a[1].r);
+    grade[pos] = Object.fromEntries(list.map(([pid], i) => [pid, { rank: i + 1, n: list.length, grade: GRADE_NAMES[i === 0 ? 0 : [...cfg.grades, 100].findIndex((top) => (i / list.length) * 100 < top)] }]));
   }
   return { lane, delta, grade };
 }

@@ -1,6 +1,6 @@
 // 건스피(모의 투자)와 BP(BOOMSPERS POINT): 디스코드 로그인, 거래, 관리자, 가격 갱신.
 // 포인트와 거래 기록은 bank.js(Durable Object)에 있고, 여기서는 누가 무엇을 할 수 있는지만 따져요.
-import { TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT, BP_KO } from '../../js/core.js';
+import { TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT, BP_KO, MMR, MMR_KO, mmrConfig, POS } from '../../js/core.js';
 
 export const hasBank = (env) => !!env.BANK;
 export async function bank(env, op, args = {}) {
@@ -96,6 +96,17 @@ function cleanConfig(c) {
   return out;
 }
 
+// 레이팅 규칙 (관리자 페이지에서 바꿔요). 계산은 사이트가 하고, 봇은 값만 맡아 둬요.
+function cleanMMR(c, seeds) {
+  const lim = { kNew: [1, 200], k: [1, 200], placement: [0, 100], sub: [-2000, 2000], off: [-2000, 2000], minGames: [1, 50] }, out = {};
+  for (const k of Object.keys(MMR_KO)) out[k] = num(c?.[k] ?? MMR[k], ...lim[k]);
+  out.perf = num(c?.perf ?? MMR.perf, 0, 1, false);
+  out.since = num(c?.since ?? MMR.since, 0, 4e12);
+  const g = (c?.grades ?? MMR.grades).map((v) => num(v, 0, 100, false));
+  if (g.length !== 5 || g.some((v, i) => i && v <= g[i - 1])) throw new Error('등급 기준은 점점 커지는 숫자 5개로 적어주세요 (예: 5 15 35 65 90)');
+  return { ...out, grades: g, seeds };
+}
+
 // deps = { read, loadAll }: 저장소(GitHub)의 선수 · 경기를 읽는 함수 (index.js 에서 받아요)
 export async function handleGspi(request, env, deps) {
   const url = new URL(request.url), path = url.pathname;
@@ -107,7 +118,7 @@ export async function handleGspi(request, env, deps) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (!hasBank(env)) return reply(503, { error: '포인트 저장소가 아직 준비되지 않았어요' });
   try {
-    if (path === '/gspi/state') return reply(200, { ...(await bank(env, 'state')), config: await getConfig(env), login: !!env.DISCORD_CLIENT_SECRET });
+    if (path === '/gspi/state') return reply(200, { ...(await bank(env, 'state')), config: await getConfig(env), mmr: mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v), login: !!env.DISCORD_CLIENT_SECRET });
     // 종목토론방: 읽기는 누구나
     if (path === '/gspi/board' && request.method === 'GET') {
       const ticker = url.searchParams.get('ticker');
@@ -156,6 +167,19 @@ export async function handleGspi(request, env, deps) {
         // 레버리지를 바꾸면 가격이 갑자기 튀지 않게 지금 가격을 새 기준점으로 삼아요
         if (next.lev !== before) for (const t of TICKERS) await bank(env, 'rebase', { ticker: t.id }).catch(() => {});
         return reply(200, { config: await getConfig(env), ...(await resync()) });
+      }
+      if (a === 'mmr' || a === 'mmrSeed') {
+        const cur = mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v);
+        let next;
+        if (a === 'mmr') next = cleanMMR(body.mmr, cur.seeds);
+        else {
+          if (!POS.includes(body.pos) || !/^[\w-]{1,40}$/.test(String(body.pid ?? ''))) throw new Error('사람과 라인을 골라주세요');
+          const seeds = { ...cur.seeds }, key = body.pid + '|' + body.pos;
+          if (body.value == null) delete seeds[key]; else seeds[key] = num(body.value, 0, 5000);
+          next = { ...cur, seeds };
+        }
+        await bank(env, 'kvSet', { k: 'mmr', v: next });
+        return reply(200, { mmr: next });
       }
       if (a === 'resync') return reply(200, await resync());
       if (a === 'adjust') return reply(200, await bank(env, 'adjust', { pid: String(body.pid ?? ''), amount: num(body.amount, -1e7, 1e7), memo: body.memo, by: uid }));

@@ -1,5 +1,5 @@
 // 내전 도우미 — 빌드 없이 돌아가는 정적 앱. 데이터는 data/*.json 에서 읽어요.
-import { POS, POS_KO, MVP_KO, tierLabel, computeStats, computeMMR, MMR, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, computeMMR, mmrConfig, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
 import { readRofl } from './rofl.js';
 import * as GS from './gspi.js';
 import { view as viewGuide } from './guide.js';
@@ -88,7 +88,8 @@ function compute() {
   S.st = computeStats(S.players, all, S.R);
   S.sp = { sr: computeStats(S.players, all, S.R, 'sr'), aram: computeStats(S.players, all, S.R, 'aram') };
   S.lead = { sr: leaders('sr'), aram: leaders('aram') };
-  S.mmr = computeMMR(S.players, all, S.R); // 라인별 내전 레이팅 (보여주기용)
+  S.mmrCfg = mmrConfig(GS.publicState()?.mmr);
+  S.mmr = computeMMR(S.players, all, S.R, S.mmrCfg); // 라인별 내전 레이팅 (보여주기용, 설정은 관리자 페이지)
 }
 const kda = (x) => (x.kg ? ((x.k + x.a) / Math.max(1, x.d)).toFixed(2) : '-');
 const balance = (ids, rule) => coreBalance(ids.map((id) => S.P[id]), rule, S.st);
@@ -138,11 +139,12 @@ function viewResult(rule) {
     </section>`;
   }
   const o = res.options[S.opt];
-  const team = (t, cls, nm) => `<div class="team ${cls}"><h3><span>${nm}</span><span class="num">티어 점수 ${Math.round(t.avg)}</span></h3><ul>${t.members.map((m) => `<li>${posTag(m.p, m.pos)}<span class="nm">${esc(m.p.name)}</span><span class="rt">${esc(tierLabel(m.p))}</span></li>`).join('')}</ul></div>`;
+  const team = (t, cls, nm) => `<div class="team ${cls}"><h3><span>${nm}</span><span class="num">티어 점수 ${Math.round(t.avg)}</span></h3><ul>${t.members.map((m, i) => `<li class="drag ${S.pick === cls + '|' + i ? 'pick' : ''}" draggable="true" data-act="tswap" data-id="${cls}|${i}">${posTag(m.p, m.pos)}<span class="nm">${esc(m.p.name)}</span><span class="rt">${esc(tierLabel(m.p))}</span></li>`).join('')}</ul></div>`;
   return `<section class="card" id="result">
     <div class="row between"><h2>${rule.emoji} 이렇게 나눠봤어요</h2>
       <div class="chips">${res.options.map((x, i) => `${chip(i === S.opt, 'opt', `${i}`, `${i + 1}안`)}`).join('')}</div></div>
-    <p class="small muted" style="margin-top:6px">티어와 포지션만으로 맞춘 조합이에요 · 평균 티어 점수 차 ${Math.round(o.diff)}</p>
+    <p class="small muted" style="margin-top:6px">${o.custom ? '<b>직접 바꾼 조합이에요</b>' : '티어와 포지션만으로 맞춘 조합이에요'} · 평균 티어 점수 차 ${Math.round(o.diff)}</p>
+    <p class="small muted" style="margin-top:4px">✋ 사람을 끌어서 다른 사람 위에 놓으면 둘의 자리(팀 · 라인)가 바뀌어요. 휴대폰에서는 두 사람을 차례로 누르면 돼요.</p>
     <div class="vs" style="margin-top:12px">${team(o.blue, 'blue', '블루')}${team(o.red, 'red', '레드')}</div>
     ${o.blue.members.some((m) => m.pos) ? '<p class="small muted" style="margin-top:8px"><span class="pos off">주황</span> 은 주/부 포지션이 아닌 자리예요.</p>' : ''}
     <div class="row" style="margin-top:14px">
@@ -153,6 +155,16 @@ function viewResult(rule) {
       <button class="${btn('sm')}" data-act="win" data-id="red">🟥 레드 승</button>
     </div>
   </section>`;
+}
+
+// 팀 짜기 결과에서 두 사람의 자리(팀 · 라인)를 맞바꿔요. 자리(라인)는 그대로 두고 사람만 바꿔요.
+function swapSlots(a, b) {
+  const o = S.result?.options?.[S.opt]; if (!o || a === b) return;
+  const at = (k) => { const [side, i] = k.split('|'); return o[side]?.members[+i]; }, x = at(a), y = at(b);
+  if (!x || !y) return;
+  [x.p, y.p] = [y.p, x.p]; [x.score, y.score] = [y.score, x.score];
+  for (const side of ['blue', 'red']) o[side].avg = o[side].members.reduce((n, m) => n + (m.score ?? 0), 0) / o[side].members.length;
+  o.diff = Math.abs(o.blue.avg - o.red.avg); o.custom = true;
 }
 
 function resultText() {
@@ -277,15 +289,16 @@ function entryTags(m, side, e, best = mvp(m)) {
 const mmrTag = (mid, pid) => { const x = S.mmr?.delta[mid + '|' + pid]; return x ? `<span class="tag mmr ${x.d >= 0 ? 'up' : 'down'}" title="${POS_KO[x.pos]} 레이팅 ${x.r}">${x.d >= 0 ? '▲' : '▼'}${Math.abs(x.d)}</span>` : ''; };
 const gradeBadge = (g) => `<span class="grade g-${g ? g.grade.replace('+', 'p') : 'none'}">${g ? g.grade : '배치'}</span>`;
 function viewMMR() {
+  const MMR = S.mmrCfg, since = new Date(MMR.since + 9 * 3600e3);
   const lanes = POS.map((pos) => {
     const rows = Object.entries(S.mmr.lane[pos]).filter(([id]) => S.P[id]).sort((a, b) => !!S.mmr.grade[pos][b[0]] - !!S.mmr.grade[pos][a[0]] || b[1].r - a[1].r);
     return `<section class="card"><h2>${POS_KO[pos]}</h2>
       ${rows.length ? rows.map(([id, x]) => { const g = S.mmr.grade[pos][id];
-        return `<button class="mrow" data-act="player" data-id="${id}"><span class="no num">${g ? g.rank : '-'}</span>${gradeBadge(g)}<span class="mn"><b>${esc(S.P[id].name)}</b><small>${esc(tierLabel(S.P[id]))}${S.P[id].main === pos ? ' · 주 포지션' : S.P[id].sub === pos ? ' · 부 포지션' : ''}</small></span>
+        return `<button class="mrow" data-act="player" data-id="${id}"><span class="no num">${g ? g.rank : '-'}</span>${gradeBadge(g)}<span class="mn"><b>${esc(S.P[id].name)}</b><small>${MMR.seeds[id + '|' + pos] != null ? '<b class="own-tier">자체 티어</b>' : esc(tierLabel(S.P[id]))}${S.P[id].main === pos ? ' · 주 포지션' : S.P[id].sub === pos ? ' · 부 포지션' : ''}</small></span>
           <span class="mr num"><b>${x.r}</b>${x.g ? `<small class="${x.r >= x.seed ? 'up' : 'down'}">${x.r >= x.seed ? '+' : ''}${x.r - x.seed} · ${x.w}승 ${x.g - x.w}패</small>` : '<small>시작 점수</small>'}</span></button>`; }).join('') : '<p class="empty">아직 기록이 없어요</p>'}</section>`; }).join('');
   return `<section class="card"><h2>라인별 내전 레이팅</h2>
-    <p class="sub">${new Date(Date.parse(MMR.since) + 9 * 3600e3).getUTCMonth() + 1}월 ${new Date(Date.parse(MMR.since) + 9 * 3600e3).getUTCDate()}일부터 한 협곡 내전만 반영해요. 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}), 이기면 오르고 지면 내려가요. 강한 팀을 이기면 더 많이 오르고, 리플레이가 있으면 맞라인보다 잘한 만큼 최대 ${MMR.perf * 100}% 더 얹어요.</p>
-    <p class="row small" style="gap:6px">${['S+', 'S', 'A', 'B', 'C', 'D'].map((g) => gradeBadge({ grade: g })).join('')}<span class="muted">라인별 순위로 나눠요 (상위 5 · 15 · 35 · 65 · 90%). ${MMR.minGames}판 미만은 배치 중이에요. 팀 짜기에는 쓰지 않아요.</span></p></section>
+    <p class="sub">${since.getUTCMonth() + 1}월 ${since.getUTCDate()}일부터 한 협곡 내전만 반영해요. 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}), 이기면 오르고 지면 내려가요. 강한 팀을 이기면 더 많이 오르고, 리플레이가 있으면 맞라인보다 잘한 만큼 최대 ${MMR.perf * 100}% 더 얹어요.</p>
+    <p class="row small" style="gap:6px">${['S+', 'S', 'A', 'B', 'C', 'D'].map((g) => gradeBadge({ grade: g })).join('')}<span class="muted">라인별 순위로 나눠요 (상위 ${MMR.grades.join(' · ')}%). ${MMR.minGames}판 미만은 배치 중이에요. 팀 짜기에는 쓰지 않아요.</span></p></section>
   <div class="mmr-grid">${lanes}</div>`;
 }
 function matchCard(m, preview = false, defOpen = true, embed = false) {
@@ -591,7 +604,7 @@ function viewPlayer(id) {
     <div class="pf-in"><h1>${esc(p.name)}</h1>
       <p class="small muted">${esc(tierLabel(p))}${p.guest ? '' : ` · 주 ${POS_KO[p.main]} / 부 ${POS_KO[p.sub]}`}${p.riotId ? ` · ${esc(p.riotId)}` : ''}${p.alts?.length ? ` · 부캐 ${esc(p.alts.join(', '))}` : ''}${GS.balanceOf(p.id) != null ? ` · <a href="#/gspi"><b class="num">${GS.balanceOf(p.id).toLocaleString()} BP</b></a>` : ''}</p>
       ${titles(p).length ? `<p class="row" style="margin-top:8px;gap:6px">${titleBadges(p)}</p>` : ''}
-      ${POS.some((k) => S.mmr.lane[k][p.id]) ? `<p class="row plane" style="margin-top:8px;gap:6px">${POS.filter((k) => S.mmr.lane[k][p.id]).map((k) => `<span class="pl-mmr">${POS_KO[k]} ${gradeBadge(S.mmr.grade[k][p.id])}<b class="num">${S.mmr.lane[k][p.id].r}</b></span>`).join('')}</p>` : ''}
+      ${POS.some((k) => S.mmr.lane[k][p.id]) ? `<p class="row plane" style="margin-top:8px;gap:6px">${POS.filter((k) => S.mmr.lane[k][p.id]).map((k) => `<span class="pl-mmr">${POS_KO[k]}${S.mmrCfg.seeds[p.id + '|' + k] != null ? ' <b class="own-tier">자체 티어</b>' : ''} ${gradeBadge(S.mmr.grade[k][p.id])}<b class="num">${S.mmr.lane[k][p.id].r}</b></span>`).join('')}</p>` : ''}
       ${p.guest ? `<p class="small muted" style="margin-top:6px">리플레이로만 기록된 선수예요. 디스코드에서 <code>/등록</code> 에 같은 롤닉네임을 넣으면 정식 선수가 돼요.</p>` : ''}</div>
   </section>
   <section class="card">
@@ -642,8 +655,9 @@ const ACT = {
   clear: () => { S.sel.clear(); S.result = null; },
   rule: (id) => { S.rule = id; S.result = null; },
   use: (id) => { S.rule = id; S.result = null; location.hash = '#/team'; },
-  make: () => { S.result = balance([...S.sel], S.R[S.rule]); S.opt = 0; return () => $('#result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-  opt: (id) => { S.opt = +id; },
+  make: () => { S.pick = null; S.result = balance([...S.sel], S.R[S.rule]); S.opt = 0; return () => $('#result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  opt: (id) => { S.opt = +id; S.pick = null; },
+  tswap: (id) => { if (!S.pick) S.pick = id; else { swapSlots(S.pick, id); S.pick = null; } },
   copy: () => { navigator.clipboard?.writeText(resultText()).then(() => toast('복사했어요! 디스코드에 붙여넣어 보세요'), () => toast('복사에 실패했어요')); },
   win: (side) => {
     const o = S.result.options[S.opt];
@@ -686,6 +700,12 @@ document.addEventListener('click', (ev) => {
   render();
   if (typeof after === 'function') after();
 });
+// 팀 짜기 결과: 끌어다 놓아서 자리 바꾸기
+let dragFrom = null;
+document.addEventListener('dragstart', (ev) => { const el = ev.target.closest?.('[data-act=tswap]'); if (el) { dragFrom = el.dataset.id; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', dragFrom); } });
+document.addEventListener('dragover', (ev) => { if (dragFrom && ev.target.closest?.('[data-act=tswap]')) ev.preventDefault(); });
+document.addEventListener('drop', (ev) => { const el = ev.target.closest?.('[data-act=tswap]'); if (dragFrom && el) { ev.preventDefault(); swapSlots(dragFrom, el.dataset.id); S.pick = null; render(); } dragFrom = null; });
+document.addEventListener('dragend', () => { dragFrom = null; });
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'rofl' && ev.target.files.length) pickReplay([...ev.target.files]);
   if (ev.target.id === 'update' && S.up && ev.target.value) { S.up.date = noon(ev.target.value); S.up.asked = true; render(); }
@@ -698,4 +718,4 @@ document.addEventListener('keydown', (ev) => {
 document.addEventListener('input', (ev) => { if (ev.target.id === 'q') $('#qlist').innerHTML = searchList(ev.target.value); });
 window.addEventListener('hashchange', () => { grabTicket(); GS.grabSession(); if (location.hash.startsWith('#/gspi')) GS.load(); $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
 
-load().then(() => { render(); GS.init({ S, $, esc, toast, render, btn, chip, badge, BOT }); }).catch((e) => { $('#app').innerHTML = `<p class="empty">데이터를 불러오지 못했어요 (${esc(e.message)})</p>`; });
+load().then(() => { render(); GS.init({ S, $, esc, toast, render, btn, chip, badge, BOT, onState: () => { const k = JSON.stringify(GS.publicState()?.mmr ?? null); if (k !== S.mmrKey) { S.mmrKey = k; compute(); } } }); }).catch((e) => { $('#app').innerHTML = `<p class="empty">데이터를 불러오지 못했어요 (${esc(e.message)})</p>`; });

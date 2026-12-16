@@ -1,5 +1,5 @@
 // 건스피(모의 투자) · BP(BOOMSPERS POINT) 화면. 데이터는 봇 서버(/gspi/*)에서 받아요.
-import { TICKERS, BP_KO, bpConfig } from './core.js';
+import { TICKERS, BP_KO, bpConfig, mmrConfig, mmrSeed, MMR_KO, POS, POS_KO } from './core.js';
 
 const SKEY = 'naejeon.session'; // 디스코드 로그인 표식 (이 브라우저에 30일 동안 남아요)
 const SHARE = 1e6;
@@ -28,7 +28,7 @@ export async function load(force = false) {
   G.at = Date.now();
   try {
     const [state, me] = await Promise.all([call('/gspi/state'), G.token ? call('/gspi/me').catch(() => null) : null]);
-    G.state = state; G.me = me; G.err = '';
+    G.state = state; G.me = me; G.err = ''; C.onState?.();
     G.earn = {}; for (const [ref, pid, amount, memo] of state.earn) G.earn[ref + '|' + pid] = { amount, memo };
   } catch (e) { G.err = e.message; G.at = 0; } // 실패했으면 다음에 바로 다시 시도해요
   C.render();
@@ -281,7 +281,7 @@ const field = (id, label, value, step = 1) => `<label class="afield"><span>${lab
 export function viewAdmin() {
   if (!G.state) return view();
   if (!G.me?.admin) return `<section class="card ghero"><div><h2>관리자 페이지</h2><p class="sub" style="margin:4px 0 0">정해 둔 디스코드 계정만 들어올 수 있어요. 디스코드에서 <code>/관리자</code> 를 치거나, 관리자 계정으로 로그인해 주세요.</p></div>${G.me ? `<button class="${C.btn('sm')}" data-act="glogout">다른 계정으로</button>` : loginBtn()}</section>`;
-  const cfg = bpConfig(G.state.config), st = G.state.status;
+  const cfg = bpConfig(G.state.config), st = G.state.status, mc = mmrConfig(G.state.mmr);
   const people = [...C.S.players].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   return `<section class="card"><div class="row between"><h2>가격 (솔랭 점수)</h2><button class="${C.btn('sm')}" data-act="arefresh">지금 새로 받아오기</button></div>
     <p class="sub">10분마다 자동으로 받아와요. ${st ? `마지막 확인 ${when(st.ts)} · ${st.ok ? '정상' : '<b class="down">실패</b>'}` : '아직 확인한 적이 없어요'}</p>
@@ -294,6 +294,18 @@ export function viewAdmin() {
       ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}${field('ac-lev', '건스피 레버리지 (배)', cfg.lev, 0.5)}${field('ac-min', '최소 거래 수량 (주)', cfg.minSh)}
       <label class="afield"><span>개장 시각</span><input id="ac-open" type="datetime-local" value="${localDT(cfg.open)}" style="width:auto"></label></div>
     <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="aconfig">규칙 저장</button><button class="${C.btn()}" data-act="aresync">포인트만 다시 계산</button></div>
+  </section>
+  <section class="card"><h2>레이팅 규칙</h2><p class="sub">통계 탭의 라인별 레이팅에 쓰는 값이에요. 저장하면 바로 모든 사람 화면에 새 규칙으로 다시 계산돼요 (기록은 그대로).</p>
+    <div class="agrid">${Object.entries(MMR_KO).map(([k, label]) => `<label class="afield"><span>${label}</span><input class="num" id="am-${k}" type="number" value="${mc[k]}"></label>`).join('')}
+      ${field('am-perf', '맞라인 지표 반영 (최대 %)', Math.round(mc.perf * 100))}
+      <label class="afield"><span>이 날부터 한 경기만 반영</span><input id="am-since" type="date" value="${new Date(mc.since + 9 * 3600e3).toISOString().slice(0, 10)}" style="width:auto"></label>
+      <label class="afield"><span>등급 기준 (상위 %, S+ S A B C)</span><input id="am-grades" value="${mc.grades.join(' ')}" style="width:150px"></label></div>
+    <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="ammr">레이팅 규칙 저장</button></div>
+    <h3 style="margin-top:18px">자체 티어 (시작 점수 직접 정하기)</h3><p class="sub">솔랭 티어 대신 쓸 시작 점수를 사람 · 라인별로 정해요. 이렇게 정한 사람은 레이팅 화면에 <b>자체 티어</b>로 표시돼요. 비워 두고 적용하면 솔랭 티어 기준으로 돌아가요.</p>
+    <div class="row"><select id="as-pid">${people.filter((p) => !p.guest).map((p) => `<option value="${p.id}">${C.esc(p.name)}</option>`).join('')}</select>
+      <select id="as-pos">${POS.map((k) => `<option value="${k}">${POS_KO[k]}</option>`).join('')}</select>
+      <input class="num" id="as-val" type="number" placeholder="시작 점수" style="width:120px"><button class="${C.btn()}" data-act="aseed">적용</button></div>
+    ${Object.keys(mc.seeds).length ? `<p class="small muted" style="margin-top:8px">자체 티어: ${Object.entries(mc.seeds).map(([k, v]) => { const [pid, pos] = k.split('|'); return `${C.esc(pname(pid))} ${POS_KO[pos]} <b class="num">${v}</b>`; }).join(' · ')}</p>` : ''}
   </section>
   <section class="card"><h2>포인트 직접 주기 · 빼기</h2><p class="sub">이벤트 상금이나 벌점에 써요. 빼려면 숫자 앞에 - 를 붙여요.</p>
     <div class="row"><select id="aa-pid">${people.map((p) => `<option value="${p.id}">${C.esc(p.name)}${p.guest ? ' (미등록)' : ''} · ${n(G.state.balances[p.id] ?? 0)} BP</option>`).join('')}</select>
@@ -331,6 +343,12 @@ export const ACT = {
     for (const k of Object.keys(BP_KO)) config[k] = +val('ac-' + k);
     admin({ action: 'config', config }, (r) => `저장했어요 · 경기 포인트 ${r.rows}건 다시 계산`); return false;
   },
+  ammr: () => {
+    const mmr = { perf: +val('am-perf') / 100, since: Date.parse(val('am-since') + 'T00:00:00+09:00'), grades: val('am-grades').trim().split(/[\s,·]+/).map(Number) };
+    for (const k of Object.keys(MMR_KO)) mmr[k] = +val('am-' + k);
+    admin({ action: 'mmr', mmr }, () => '레이팅 규칙을 저장했어요'); return false;
+  },
+  aseed: () => { const v = val('as-val'); admin({ action: 'mmrSeed', pid: val('as-pid'), pos: val('as-pos'), value: v === '' ? null : +v }, () => (v === '' ? '티어 기준으로 돌렸어요' : '시작 점수를 정했어요')); return false; },
   aadjust: () => { const amount = +val('aa-amt'); if (!amount) { C.toast('포인트를 넣어주세요'); return false; }
     admin({ action: 'adjust', pid: val('aa-pid'), amount, memo: val('aa-memo') }, (r) => `적용했어요 · 지금 ${n(r.bal)} BP`); return false; },
   aledger: () => { admin({ action: 'ledger' }, () => '불러왔어요'); return false; },

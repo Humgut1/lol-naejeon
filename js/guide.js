@@ -1,5 +1,5 @@
 // 사용 설명서 화면 (#/guide). 포인트 숫자와 건스피 가격은 지금 실제 값을 보여줘요.
-import { TICKERS, BP_KO, bpConfig, MMR } from './core.js';
+import { TICKERS, BP_KO, bpConfig, mmrConfig } from './core.js';
 
 const SECTIONS = [['start', '🚀 시작하기'], ['play', '⚔️ 내전 하기'], ['replay', '🎬 리플레이'], ['stats', '📒 전적 · 통계'], ['bp', '💰 BP'], ['gspi', '📈 건스피']];
 const cmd = (name, desc) => `<div class="gd-cmd"><code>${name}</code><span>${desc}</span></div>`;
@@ -8,6 +8,7 @@ const step = (n, title, body) => `<li><b class="gd-n">${n}</b><div><h3>${title}<
 
 // C = app.js 가 넘겨주는 도구 { esc, btn, state } (state = 건스피 서버에서 받은 지금 값, 없을 수 있음)
 export function view(C) {
+  const MMR = mmrConfig(C.state?.mmr), since = new Date(MMR.since + 9 * 3600e3);
   const cfg = bpConfig(C.state?.config), n = (v) => Math.round(v).toLocaleString();
   const open = cfg.open > Date.now() ? (() => { const d = new Date(cfg.open + 9 * 3600e3); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${d.getUTCHours()}시 개장`; })() : '지금 거래 중';
   return `<section class="card gd-hero">
@@ -30,7 +31,7 @@ export function view(C) {
     <p class="sub">모으고 → 팀 짜고 → 이긴 팀 버튼 누르기.</p>
     <ol class="gd-steps">
       ${step(1, '사람 모으기', `${cmd('/모집', '참가 버튼으로 선착순 10명, 나머지는 대기 명단')}<p>자리가 나면 대기 1번이 자동으로 올라오고 알림이 가요. 모집한 사람이 <b>마감</b>을 누르면 참가가 닫히고, 그 뒤에 <b>안 온 사람 빼기</b>(노쇼)를 모집한 사람만 쓸 수 있어요. <b>다시 열기</b>로 풀 수 있어요.</p>`)}
-      ${step(2, '팀 짜기', `<p>모집 글의 <b>팀 짜기</b> 버튼을 누르거나, 모집 없이 바로 ${'<code>/내전</code>'} 으로 참가자를 골라요. 티어와 포지션으로 가장 비슷하게 나눠 주고, 마음에 안 들면 <b>다시 짜기</b>.</p>`)}
+      ${step(2, '팀 짜기', `<p>모집 글의 <b>팀 짜기</b> 버튼을 누르거나, 모집 없이 바로 ${'<code>/내전</code>'} 으로 참가자를 골라요. 티어와 포지션으로 가장 비슷하게 나눠 주고, 마음에 안 들면 <b>다시 짜기</b>. 사이트의 팀 짜기에서는 사람을 <b>끌어다 놓아서</b> 팀과 라인을 마음대로 바꿀 수 있어요.</p>`)}
       ${step(3, '결과 기록', '<p>경기가 끝나면 <b>블루 승 / 레드 승</b> 버튼을 눌러요. 잘못 눌렀으면 <b>기록 취소</b>.</p>')}
     </ol>
     ${shot('team', '사이트의 팀 짜기 화면 — 디스코드 없이도 팀을 나눠볼 수 있어요')}
@@ -55,7 +56,7 @@ export function view(C) {
       <div><h3>통계</h3><p>명예의 전당, 스탯 랭킹(딜량 · 시야 · 핑 …), 챔피언별 승률. 협곡과 칼바람은 따로 계산해요.</p></div>
       <div><h3>디스코드에서</h3>${cmd('/랭킹', '승수 상위 10명')}</div>
     </div>
-    <div class="gd-warn good"><b>🏅 라인별 레이팅</b><span>통계 탭의 <b>레이팅</b>에서 라인마다 내 점수와 등급(S+ · S · A · B · C · D)을 볼 수 있어요. ${new Date(Date.parse(MMR.since) + 9 * 3600e3).getUTCMonth() + 1}월 ${new Date(Date.parse(MMR.since) + 9 * 3600e3).getUTCDate()}일부터 한 협곡 내전만 반영하고, 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}). 이기면 오르고 지면 내려가는데, 강한 팀을 이기면 더 많이 오르고 맞라인보다 잘하면 최대 ${MMR.perf * 100}% 더 붙어요. 등급은 라인별 순위로 나누고(상위 5 · 15 · 35 · 65 · 90%), 그 라인 ${MMR.minGames}판부터 붙어요. 팀 짜기에는 쓰지 않아요.</span></div>
+    <div class="gd-warn good"><b>🏅 라인별 레이팅</b><span>통계 탭의 <b>레이팅</b>에서 라인마다 내 점수와 등급(S+ · S · A · B · C · D)을 볼 수 있어요. ${since.getUTCMonth() + 1}월 ${since.getUTCDate()}일부터 한 협곡 내전만 반영하고, 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}). 이기면 오르고 지면 내려가는데, 강한 팀을 이기면 더 많이 오르고 맞라인보다 잘하면 최대 ${MMR.perf * 100}% 더 붙어요. 등급은 라인별 순위로 나누고(상위 ${MMR.grades.join(' · ')}%), 그 라인 ${MMR.minGames}판부터 붙어요. 팀 짜기에는 쓰지 않아요.</span></div>
     ${shot('player', '개인 전적 화면')}
     <a class="${C.btn()}" href="#/matches">전적 보기</a> <a class="${C.btn()}" href="#/rank">통계 보기</a>
   </section>
