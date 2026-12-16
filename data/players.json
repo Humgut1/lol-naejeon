@@ -97,12 +97,18 @@
   {
     "id": "p21",
     "name": "박수성",
-    "riotId": "눈썹털리우스#선대 f학점",
+    "riotId": "눈썹털리우스#선대f학점",
     "rpuuid": "a8d5172d-d7ad-5224-a5bb-759c750b332a",
     "discordId": "579647285848440842",
-    "tier": "골드",
+    "tier": "플래티넘",
     "main": "TOP",
-    "sub": "JGL"
+    "sub": "JGL",
+    "champs": [
+      "사일러스",
+      "그레이브즈",
+      "크산테"
+    ],
+    "division": "IV"
   },
   {
     "id": "p22",
