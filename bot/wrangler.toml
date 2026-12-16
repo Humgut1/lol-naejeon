@@ -11,7 +11,7 @@ SITE_URL = "https://humgut1.github.io/lol-naejeon/"
 DISCORD_APP_ID = "1582347009808015483"
 # 디스코드 개발자 포털 > General Information > Public Key (비밀 값이 아니에요)
 # 관리자 페이지에 들어갈 수 있는 디스코드 계정 ID (쉼표로 여러 명). 계정 ID는 비밀 값이 아니에요.
-ADMIN_IDS = ""
+ADMIN_IDS = "365339287668916243"
 DISCORD_PUBLIC_KEY = "404ba52d38b0078dd620f44c48e635e22e0addd8d44a189d2f6fb311072896f1"
 
 # 비밀 값은 여기에 적지 말고 `npx wrangler secret put GITHUB_TOKEN` 이나 Cloudflare 대시보드로 넣어요: GITHUB_TOKEN, DISCORD_TOKEN, RIOT_API_KEY,
