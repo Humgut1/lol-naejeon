@@ -1,5 +1,5 @@
 // 내전 도우미 — 빌드 없이 돌아가는 정적 앱. 데이터는 data/*.json 에서 읽어요.
-import { POS, POS_KO, MVP_KO, tierLabel, computeStats, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, computeMMR, MMR, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
 import { readRofl } from './rofl.js';
 import * as GS from './gspi.js';
 import { view as viewGuide } from './guide.js';
@@ -88,6 +88,7 @@ function compute() {
   S.st = computeStats(S.players, all, S.R);
   S.sp = { sr: computeStats(S.players, all, S.R, 'sr'), aram: computeStats(S.players, all, S.R, 'aram') };
   S.lead = { sr: leaders('sr'), aram: leaders('aram') };
+  S.mmr = computeMMR(S.players, all, S.R); // 라인별 내전 레이팅 (보여주기용)
 }
 const kda = (x) => (x.kg ? ((x.k + x.a) / Math.max(1, x.d)).toFixed(2) : '-');
 const balance = (ids, rule) => coreBalance(ids.map((id) => S.P[id]), rule, S.st);
@@ -272,6 +273,21 @@ function entryTags(m, side, e, best = mvp(m)) {
   if (e.steal) t.push(`<span class="tag">스틸 ${e.steal}</span>`);
   return t.join('');
 }
+// 라인별 레이팅: 경기마다 오르내린 점수와 등급 배지
+const mmrTag = (mid, pid) => { const x = S.mmr?.delta[mid + '|' + pid]; return x ? `<span class="tag mmr ${x.d >= 0 ? 'up' : 'down'}" title="${POS_KO[x.pos]} 레이팅 ${x.r}">${x.d >= 0 ? '▲' : '▼'}${Math.abs(x.d)}</span>` : ''; };
+const gradeBadge = (g) => `<span class="grade g-${g ? g.grade.replace('+', 'p') : 'none'}">${g ? g.grade : '배치'}</span>`;
+function viewMMR() {
+  const lanes = POS.map((pos) => {
+    const rows = Object.entries(S.mmr.lane[pos]).filter(([id]) => S.P[id]).sort((a, b) => !!S.mmr.grade[pos][b[0]] - !!S.mmr.grade[pos][a[0]] || b[1].r - a[1].r);
+    return `<section class="card"><h2>${POS_KO[pos]}</h2>
+      ${rows.length ? rows.map(([id, x]) => { const g = S.mmr.grade[pos][id];
+        return `<button class="mrow" data-act="player" data-id="${id}"><span class="no num">${g ? g.rank : '-'}</span>${gradeBadge(g)}<span class="mn"><b>${esc(S.P[id].name)}</b><small>${esc(tierLabel(S.P[id]))}${S.P[id].main === pos ? ' · 주 포지션' : S.P[id].sub === pos ? ' · 부 포지션' : ''}</small></span>
+          <span class="mr num"><b>${x.r}</b><small class="${x.r >= x.seed ? 'up' : 'down'}">${x.r >= x.seed ? '+' : ''}${x.r - x.seed} · ${x.w}승 ${x.g - x.w}패</small></span></button>`; }).join('') : '<p class="empty">아직 기록이 없어요</p>'}</section>`; }).join('');
+  return `<section class="card"><h2>라인별 내전 레이팅</h2>
+    <p class="sub">협곡 내전에서 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}), 이기면 오르고 지면 내려가요. 강한 팀을 이기면 더 많이 오르고, 리플레이가 있으면 맞라인보다 잘한 만큼 최대 ${MMR.perf * 100}% 더 얹어요.</p>
+    <p class="row small" style="gap:6px">${['S+', 'S', 'A', 'B', 'C', 'D'].map((g) => gradeBadge({ grade: g })).join('')}<span class="muted">라인별 순위로 나눠요 (상위 5 · 15 · 35 · 65 · 90%). ${MMR.minGames}판 미만은 배치 중이에요. 팀 짜기에는 쓰지 않아요.</span></p></section>
+  <div class="mmr-grid">${lanes}</div>`;
+}
 function matchCard(m, preview = false, defOpen = true, embed = false) {
   const r = S.R[m.ruleset], best = mvp(m);
   const all = [...m.teams.blue, ...m.teams.red];
@@ -288,7 +304,7 @@ function matchCard(m, preview = false, defOpen = true, embed = false) {
     const kills = sum(side, 'k');
     return `<div class="pr">
       <span class="pl">${champFace(e.champion, e.lv)}${miniIcons(e)}${e.pos ? `<span class="pos">${POS_KO[e.pos]}</span>` : ''}
-        <span class="pn">${S.P[e.player] ? `<button class="pname ${guest(e) ? 'g' : ''}" data-act="player" data-id="${e.player}">${esc(name(e))}</button>` : `<b class="pname g">${esc(name(e))}</b>`}<span class="ps">${esc(e.champion ?? '')}${guest(e) ? '<i>미등록</i>' : ''}${entryTags(m, side, e, best)}${preview ? '' : GS.bpTag(m.id, e.player)}</span></span></span>
+        <span class="pn">${S.P[e.player] ? `<button class="pname ${guest(e) ? 'g' : ''}" data-act="player" data-id="${e.player}">${esc(name(e))}</button>` : `<b class="pname g">${esc(name(e))}</b>`}<span class="ps">${esc(e.champion ?? '')}${guest(e) ? '<i>미등록</i>' : ''}${entryTags(m, side, e, best)}${preview ? '' : mmrTag(m.id, e.player) + GS.bpTag(m.id, e.player)}</span></span></span>
       ${hasKda ? `<span class="c kda">${e.k != null ? `<b class="num">${e.k} / <em>${e.d}</em> / ${e.a}</b><small class="num ${kdaTone(e)}">${e.d === 0 ? 'Perfect' : ((e.k + e.a) / e.d).toFixed(2)}${kills ? `<span class="kp"> · 킬관여 ${Math.round(((e.k + e.a) / kills) * 100)}%</span>` : ''}</small>` : ''}</span>` : ''}
       ${rich ? `<span class="c dmg"><b class="num">${(e.dmg ?? 0).toLocaleString()}</b>${bar(e.dmg, maxDmg, side)}</span>
       <span class="c taken"><b class="num">${(e.taken ?? 0).toLocaleString()}</b>${bar(e.taken, maxTaken, 'gray')}</span>
@@ -426,8 +442,9 @@ function hallOfFame(pool) {
 function viewRank() {
   const pool = S.pool;
   const head = `${sampleBanner()}
-  <div class="row between"><div class="chips">${chip(S.rankTab === 'player', 'ranktab', 'player', '선수')}${chip(S.rankTab === 'stat', 'ranktab', 'stat', '스탯 랭킹')}${chip(S.rankTab === 'champ', 'ranktab', 'champ', '챔피언')}</div>
+  <div class="row between"><div class="chips">${chip(S.rankTab === 'player', 'ranktab', 'player', '선수')}${chip(S.rankTab === 'mmr', 'ranktab', 'mmr', '레이팅')}${chip(S.rankTab === 'stat', 'ranktab', 'stat', '스탯 랭킹')}${chip(S.rankTab === 'champ', 'ranktab', 'champ', '챔피언')}</div>
     <div class="chips">${Object.entries(POOL_KO).map(([k, v]) => `${chip(pool === k, 'pool', `${k}`, `${v}`)}`).join('')}</div></div>`;
+  if (S.rankTab === 'mmr') return head + viewMMR();
   if (S.rankTab === 'champ') return head + viewChamps(pool);
   if (S.rankTab === 'stat') return head + viewStats(pool);
   const played = S.players.filter((p) => S.st[p.id].pg[pool].g), idle = S.players.filter((p) => !S.st[p.id].pg[pool].g && !p.guest);
@@ -551,7 +568,7 @@ function viewPlayer(id) {
     return `<section class="card prow ${win ? 'w' : 'l'}"><div class="prow-in">
         <div class="p-res"><b>${win ? '승리' : '패배'}</b><span>${r ? `${r.emoji} ${esc(r.name)}` : esc(m.ruleset)}</span><span>${fmtDate(m.date)}${m.duration ? ` · ${Math.round(mins)}분` : ''}</span>${r && !r.pool ? '<span class="ex">통계 제외</span>' : ''}</div>
         <div class="p-ch">${champFace(e.champion, e.lv)}${miniIcons(e)}<span class="p-cn"><b>${esc(e.champion ?? '')}</b>${e.pos ? `<small>${POS_KO[e.pos]}</small>` : ''}</span></div>
-        <div class="p-kda">${e.k != null ? `<b class="num">${e.k} / <em>${e.d}</em> / ${e.a}</b><small class="num ${kdaTone(e)}">${e.d === 0 ? 'Perfect' : ((e.k + e.a) / e.d).toFixed(2)} 평점${kills ? ` · 킬관여 ${Math.round(((e.k + e.a) / kills) * 100)}%` : ''}</small>` : '<small>상세 기록 없음</small>'}<span class="p-tags">${entryTags(m, side, e)}${GS.bpTag(m.id, id)}</span></div>
+        <div class="p-kda">${e.k != null ? `<b class="num">${e.k} / <em>${e.d}</em> / ${e.a}</b><small class="num ${kdaTone(e)}">${e.d === 0 ? 'Perfect' : ((e.k + e.a) / e.d).toFixed(2)} 평점${kills ? ` · 킬관여 ${Math.round(((e.k + e.a) / kills) * 100)}%` : ''}</small>` : '<small>상세 기록 없음</small>'}<span class="p-tags">${entryTags(m, side, e)}${mmrTag(m.id, id)}${GS.bpTag(m.id, id)}</span></div>
         <div class="p-st num">${e.dmg != null ? `<span>딜량 <b>${e.dmg.toLocaleString()}</b></span><span>CS <b>${e.cs}</b> (${(e.cs / mins).toFixed(1)})</span><span>골드 <b>${(e.gold / 1000).toFixed(1)}k</b></span>` : ''}</div>
         <div class="p-items">${buildIcons(e)}</div>
         <div class="p-teams"><div>${m.teams.blue.map(who).join('')}</div><div>${m.teams.red.map(who).join('')}</div></div>
@@ -565,6 +582,7 @@ function viewPlayer(id) {
     <div class="pf-in"><h1>${esc(p.name)}</h1>
       <p class="small muted">${esc(tierLabel(p))}${p.guest ? '' : ` · 주 ${POS_KO[p.main]} / 부 ${POS_KO[p.sub]}`}${p.riotId ? ` · ${esc(p.riotId)}` : ''}${p.alts?.length ? ` · 부캐 ${esc(p.alts.join(', '))}` : ''}${GS.balanceOf(p.id) != null ? ` · <a href="#/gspi"><b class="num">${GS.balanceOf(p.id).toLocaleString()} BP</b></a>` : ''}</p>
       ${titles(p).length ? `<p class="row" style="margin-top:8px;gap:6px">${titleBadges(p)}</p>` : ''}
+      ${POS.some((k) => S.mmr.lane[k][p.id]) ? `<p class="row plane" style="margin-top:8px;gap:6px">${POS.filter((k) => S.mmr.lane[k][p.id]).map((k) => `<span class="pl-mmr">${POS_KO[k]} ${gradeBadge(S.mmr.grade[k][p.id])}<b class="num">${S.mmr.lane[k][p.id].r}</b></span>`).join('')}</p>` : ''}
       ${p.guest ? `<p class="small muted" style="margin-top:6px">리플레이로만 기록된 선수예요. 디스코드에서 <code>/등록</code> 에 같은 롤닉네임을 넣으면 정식 선수가 돼요.</p>` : ''}</div>
   </section>
   <section class="card">
