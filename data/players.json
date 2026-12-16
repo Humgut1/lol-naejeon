@@ -128,13 +128,6 @@
     "rpuuid": "72a902fc-1384-5d00-ac84-3e6e22807c12"
   },
   {
-    "id": "p27",
-    "name": "2017103344",
-    "riotId": "2017103344#KR1",
-    "guest": true,
-    "rpuuid": "b4ce9434-917b-591e-a68a-d892d435c6e2"
-  },
-  {
     "id": "p28",
     "name": "D0NG K",
     "riotId": "D0NG K#KR1",
@@ -174,6 +167,12 @@
       "신지드",
       "블리츠크랭크",
       "스카너"
-    ]
+    ],
+    "division": "I",
+    "alts": [
+      "조재관친구아님#KR1",
+      "IIllIIllIIlIlI#KR1"
+    ],
+    "rpuuid": "b4ce9434-917b-591e-a68a-d892d435c6e2"
   }
 ]
