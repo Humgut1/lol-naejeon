@@ -48,10 +48,19 @@
   },
   {
     "id": "p18",
-    "name": "현블랑블랑",
+    "name": "김호현",
     "riotId": "현블랑블랑#KR1",
-    "guest": true,
-    "rpuuid": "a8339e6f-4962-5ba7-874d-360e1e2f5327"
+    "rpuuid": "a8339e6f-4962-5ba7-874d-360e1e2f5327",
+    "discordId": "526078503028785173",
+    "tier": "에메랄드",
+    "main": "SUP",
+    "sub": "JGL",
+    "champs": [
+      "쓰레쉬",
+      "리 신",
+      "파이크"
+    ],
+    "division": "I"
   },
   {
     "id": "p19",
