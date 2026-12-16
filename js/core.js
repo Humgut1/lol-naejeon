@@ -11,8 +11,9 @@ const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { co
 export const tierScore = (p) => (TIER_SEED[p.tier] ?? p.seed ?? 1250) + (DIV_BONUS[p.division] ?? 0);
 export const tierLabel = (p) => (!p.tier ? '미등록' : p.division ? `${p.tier} ${p.division}` : p.tier);
 
-// R = 룰 id → 룰. pool 이 있는 룰의 경기만 협곡/칼바람 전적(pg)에 집계해요.
-export function computeStats(players, matches, R) {
+// R = 룰 id → 룰. pool 이 없는 룰(통계 제외)의 경기는 아예 세지 않아요.
+// only: 'sr' | 'aram' 을 주면 그 종류의 경기만 집계해요 (협곡 기록과 칼바람 기록을 따로 볼 때).
+export function computeStats(players, matches, R, only = null) {
   const st = {};
   for (const p of players) {
     st[p.id] = { g: 0, w: 0, k: 0, d: 0, a: 0, kg: 0, pos: {}, champ: {}, duo: {}, form: [], dmg: 0, dg: 0, mvp: { dmg: 0, tank: 0, care: 0 }, quadra: 0, penta: 0,
@@ -21,10 +22,11 @@ export function computeStats(players, matches, R) {
   const bump = (o, key, win) => { const x = (o[key] ??= { g: 0, w: 0 }); x.g++; if (win) x.w++; };
   for (const m of [...matches].sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
     const pool = R[m.ruleset]?.pool ?? null;
+    if (!pool || (only && pool !== only)) continue;
     const best = mvp(m);
     for (const k of Object.keys(best)) if (st[best[k]]) st[best[k]].mvp[k]++;
     const sides = ['blue', 'red'].map((side) => ({ side, win: m.winner === side, team: m.teams[side].filter((e) => st[e.player]) }));
-    if (pool) for (const s of sides) for (const e of s.team) { const g = st[e.player].pg[pool]; g.g++; if (s.win) g.w++; }
+    for (const s of sides) for (const e of s.team) { const g = st[e.player].pg[pool]; g.g++; if (s.win) g.w++; }
     for (const s of sides) for (const e of s.team) {
       const x = st[e.player];
       x.g++; if (s.win) x.w++;
