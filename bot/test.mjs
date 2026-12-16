@@ -2,6 +2,9 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import worker from './src/index.js';
+import { Bank } from './src/bank.js';
+import { DatabaseSync } from 'node:sqlite';
+import { rankPrice, matchBP } from '../js/core.js';
 import { POS, riotNorm } from '../js/core.js';
 
 const { publicKey, privateKey } = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
@@ -35,6 +38,12 @@ globalThis.fetch = async (url, init = {}) => {
   }
   return new Response(JSON.stringify({ sha: f.sha, content: Buffer.from(f.text).toString('base64').replace(/(.{60})/g, '$1\n') }));
 };
+
+// 가짜 포인트 저장소: Durable Object 대신 메모리 SQLite
+const db = new DatabaseSync(':memory:');
+const bankObj = new Bank({ storage: { sql: { exec: (q, ...b) => { const rows = db.prepare(q).all(...b).map((r) => ({ ...r })); return { toArray: () => rows }; } } } });
+env.BANK = { idFromName: () => 'main', get: () => ({ fetch: (u, init) => bankObj.fetch(new Request(u, init)) }) };
+const bankOp = async (op, a = {}) => (await env.BANK.get().fetch('https://bank/', { method: 'POST', body: JSON.stringify({ op, ...a }) })).json();
 
 const pending = [];
 const ctx = { waitUntil: (p) => pending.push(p) };
@@ -245,4 +254,83 @@ assert.match(patches.at(-1).content, /이미 \*\*자동\*\* 님이 등록/);
 
 r = await send({ type: 2, data: { name: '랭킹' } });
 assert.match(r.data.content, /🥇/);
+
+/* ---------- 건스피 · BP ---------- */
+{
+  // 가격: 아이언 IV 0LP = 0, 한 단계 100, 한 티어 400, 마스터 이상은 2800 + LP
+  assert.deepEqual([rankPrice({ tier: 'IRON', rank: 'IV', lp: 0 }), rankPrice({ tier: 'IRON', rank: 'III', lp: 5 }), rankPrice({ tier: 'BRONZE', rank: 'IV', lp: 0 }), rankPrice({ tier: 'DIAMOND', rank: 'I', lp: 99 }), rankPrice({ tier: 'MASTER', rank: 'I', lp: 321 })], [0, 105, 400, 2799, 3121]);
+  const R = Object.fromEntries(JSON.parse(files.rulesets.text).map((x) => [x.id, x]));
+  const one = matchBP({ ruleset: 'standard', winner: 'blue', teams: { blue: [{ player: 'a', dmg: 9, taken: 1, penta: 1 }], red: [{ player: 'b', dmg: 1, taken: 5 }] } }, R);
+  assert.deepEqual(one.map((x) => [x.pid, x.amount]), [['a', 100 + 50 + 20 + 100], ['b', 100 + 20]]);
+
+  // 지금까지의 테스트에서 경기를 등록할 때마다 포인트가 들어갔어요 (승패 버튼 · 리플레이)
+  const st0 = await bankOp('state');
+  assert.ok(st0.earn.length > 0);
+  const matchesNow = JSON.parse(files.matches.text);
+  assert.ok(st0.earn.every(([ref]) => matchesNow.some((m) => m.id === ref)), '취소한 경기의 포인트는 남지 않아요');
+
+  const api = async (path, { token, body, method } = {}) => { const res = await worker.fetch(new Request('https://bot.test' + path, { method: method ?? (body ? 'POST' : 'GET'), headers: { origin: 'http://localhost:4173', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined, redirect: 'manual' }), env, ctx); return res; };
+  const J = async (...a) => { const res = await api(...a); return { status: res.status, ...(await res.json()) }; };
+
+  // 로그인: 디스코드로 보냈다가, 돌아오면 사이트로 표식을 넘겨요
+  env.DISCORD_APP_ID = 'app'; env.DISCORD_CLIENT_SECRET = 'shh'; env.ADMIN_IDS = '1001';
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    url = String(url);
+    if (url.endsWith('/oauth2/token')) { assert.equal(new URLSearchParams(init.body).get('client_secret'), 'shh'); return new Response(JSON.stringify({ access_token: 'acc-' + new URLSearchParams(init.body).get('code') })); }
+    if (url.endsWith('/users/@me')) return new Response(JSON.stringify({ id: init.headers.authorization.replace('Bearer acc-', '') }));
+    if (url.includes('/league/v4/entries/by-puuid/')) return new Response(JSON.stringify([{ queueType: 'RANKED_SOLO_5x5', tier: 'DIAMOND', rank: 'II', leaguePoints: 45, wins: 10, losses: 5 }]));
+    return realFetch(url, init);
+  };
+  let res = await api('/auth/login');
+  const state = new URL(res.headers.get('location')).searchParams.get('state');
+  assert.match(res.headers.get('location'), /discord\.com\/oauth2\/authorize\?client_id=app.*scope=identify/);
+  assert.match((await api('/auth/callback?code=1000&state=bad.sig')).headers.get('location'), /#\/gspi\?e=/);
+  const login = async (uid) => (await api(`/auth/callback?code=${uid}&state=${state}`)).headers.get('location').split('?s=')[1];
+  const tok = await login('1000'), adminTok = await login('1001'), strangerTok = await login('99999');
+  assert.ok(tok && adminTok);
+
+  // 가격 갱신 (다이아 II 45LP = 2400 + 200 + 45)
+  await worker.scheduled({}, env, ctx); await Promise.all(pending.splice(0));
+  let pub = await J('/gspi/state');
+  assert.equal(pub.prices.GSPA.price, 2645); assert.equal(pub.prices.GSPC.price, 2645); assert.equal(pub.status.ok, true);
+  assert.match(pub.prices.GSPA.info, /다이아 II 45LP · 10승 5패/);
+
+  // 내 정보 · 거래
+  assert.equal((await J('/gspi/me')).status, 401);
+  assert.equal((await J('/gspi/me', { token: tok + 'x' })).status, 401);
+  const me = await J('/gspi/me', { token: tok });
+  const meP = JSON.parse(files.players.text).find((p) => p.discordId === '1000');
+  assert.equal(me.pid, meP.id); assert.equal(me.admin, false);
+  assert.equal(me.bal, pub.earn.filter(([, pid]) => pid === meP.id).reduce((a, [, , n]) => a + n, 0));
+  assert.ok(me.bal >= 100, '테스트 선수에게 포인트가 있어야 해요');
+  assert.equal((await J('/gspi/trade', { token: strangerTok, body: { ticker: 'GSPA', side: 'buy', amount: 10 } })).status, 403);
+  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', amount: me.bal + 1 } })).error, /모자라요/);
+  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'NOPE', side: 'buy', amount: 1 } })).error, /없는 종목/);
+  let t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', amount: 100 } });
+  assert.equal(t.status, 200, t.error); assert.equal(t.bal, me.bal - 100);
+  assert.equal(t.holdings.GSPA.sh, Math.floor((100 * 1e6) / 2645)); assert.equal(t.holdings.GSPA.cost, 100);
+  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', shares: t.holdings.GSPA.sh + 1 } })).error, /많이 팔 수 없어요/);
+  // 가격이 오르면 팔 때 이익이 나요
+  assert.equal((await J('/gspi/admin', { token: tok, body: { action: 'price', ticker: 'GSPA', price: 5290 } })).status, 403);
+  assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'price', ticker: 'GSPA', price: 5290 } })).changed, true);
+  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', all: true } });
+  assert.equal(t.bal, me.bal - 100 + 199); assert.deepEqual(t.holdings, {});
+
+  // 관리자: 지급 · 설정 변경(전체 다시 계산) · 원장
+  assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'adjust', pid: meP.id, amount: 500, memo: '이벤트' } })).bal, t.bal + 500);
+  const cfg = await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: 200 } } });
+  assert.equal(cfg.config.join, 200); assert.equal(cfg.config.win, 50);
+  const me2 = await J('/gspi/me', { token: tok });
+  assert.ok(me2.bal > t.bal + 500, '참가 점수를 올리면 잔액도 늘어요');
+  assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: -5 } } })).status, 400);
+  assert.ok((await J('/gspi/admin', { token: adminTok, body: { action: 'ledger' } })).rows.some((x) => x.kind === 'admin' && x.memo === '이벤트'));
+
+  // /관리자 명령은 관리자에게만 링크를 줘요
+  r = await send({ type: 2, data: { name: '관리자' } }); assert.match(r.data.content, /관리자만/);
+  r = await send({ type: 2, data: { name: '관리자' }, member: { user: { id: '1001' } } });
+  const link = r.data.components[0].components[0].url; assert.match(link, /#\/admin\?s=1001\./);
+  assert.equal((await J('/gspi/me', { token: link.split('?s=')[1] })).admin, true);
+  globalThis.fetch = realFetch;
+}
 console.log('\n모든 테스트 통과');

@@ -2,6 +2,8 @@
 // 데이터는 GitHub 저장소의 data/*.json 이 원본이고, 봇은 거기에 커밋만 해요.
 import { verifyKey } from 'discord-interactions';
 import { buildCommands } from './commands.js';
+import { Bank } from './bank.js';
+import { hasBank, bank, syncEarn, handleGspi, onCron, sessionToken, isAdmin } from './gspi.js';
 import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp, riotNorm, findByRiot } from '../../js/core.js';
 
 const EPHEMERAL = 64;
@@ -30,6 +32,13 @@ async function loadAll(env) {
   const R = Object.fromEntries(rulesets.data.map((r) => [r.id, r]));
   return { players: players.data, matches: matches.data, rulesets: rulesets.data, R, st: computeStats(players.data, matches.data, R) };
 }
+
+// 경기가 생기거나 바뀌면 그 경기의 포인트(BP)를 다시 맞춰요. 포인트 쪽이 실패해도 경기 기록은 그대로 둬요.
+async function earn(env, matches, R, mids) {
+  if (!hasBank(env)) return;
+  try { await syncEarn(env, matches, R ?? Object.fromEntries((await read(env, 'rulesets')).data.map((r) => [r.id, r])), { mids }); } catch (e) { console.log('BP 반영 실패', e.message); }
+}
+export { Bank };
 
 /* ---------- 메시지 만들기 ---------- */
 // 버튼 custom_id 에 팀 구성을 그대로 담아요 (서버에 따로 저장하는 상태가 없어요).
@@ -150,6 +159,7 @@ async function doRegister(i, env) {
       for (const m of ma.data) for (const e of [...m.teams.blue, ...m.teams.red]) if (e.player === g.id) { e.player = p.id; moved++; }
       if (g.rpuuid) { if (riotNorm(g.riotId) === riotNorm(p.riotId)) p.rpuuid ??= g.rpuuid; else if (!p.altPuuids?.includes(g.rpuuid)) (p.altPuuids ??= []).push(g.rpuuid); }
       players.splice(players.indexOf(g), 1);
+      if (hasBank(env)) await bank(env, 'move', { from: g.id, to: p.id }).catch(() => {}); // 포인트도 같이 옮겨요
     }
     if (moved) await write(env, 'matches', matchesText(ma.data), ma.sha, `봇: ${name} 미등록 기록 ${moved}판 합치기`);
   }
@@ -280,6 +290,11 @@ async function checkTicket(env, ticket) {
   let diff = good.length ^ sig.length; for (let n = 0; n < good.length; n++) diff |= good.charCodeAt(n) ^ (sig.charCodeAt(n) || 0);
   return diff ? null : { uid };
 }
+async function cmdAdmin(i, env) {
+  if (!isAdmin(env, actor(i))) return whisper('관리자만 쓸 수 있어요.');
+  return json({ type: 4, data: { flags: EPHEMERAL, content: '🛠️ 관리자 페이지예요. 이 링크는 나에게만 보이고, 누르면 이 브라우저에 로그인돼요.',
+    components: [row({ type: 2, style: 5, label: '관리자 페이지 열기', url: `${env.SITE_URL}#/admin?s=${await sessionToken(env, actor(i))}` })] } });
+}
 async function cmdReplay(i, env) {
   const url = `${env.SITE_URL}#/matches?t=${await makeTicket(env, actor(i))}`;
   return json({ type: 4, data: { flags: EPHEMERAL, content: `🎬 아래 버튼으로 사이트를 열고 리플레이 파일(.rofl)을 골라주세요.\n-# 이 링크는 ${LINK_HOURS}시간 동안 쓸 수 있고, 나에게만 보여요. 파일은 보통 \`문서\\League of Legends\\Replays\` 폴더에 있어요.`,
@@ -350,6 +365,7 @@ async function saveReplay(env, input, by) {
       }
     }
     await write(env, 'matches', matchesText(matches), ma.sha, `봇: 리플레이 갱신 ${c.gameId}`);
+    await earn(env, matches, R, [dup.id]);
     return { match: dup, merged: false, refreshed: true, added: [], players: [...dup.teams.blue, ...dup.teams.red].map((e) => players.find((p) => p.id === e.player)).filter(Boolean), rule: R[dup.ruleset] };
   }
 
@@ -377,6 +393,7 @@ async function saveReplay(env, input, by) {
 
   if (touched) await write(env, 'players', JSON.stringify(players, null, 2) + '\n', pl.sha, `봇: 리플레이 ${c.gameId} 선수 정보`);
   await write(env, 'matches', matchesText(matches), ma.sha, `봇: 리플레이 등록 ${c.gameId}`);
+  await earn(env, matches, R, [match.id]);
   return { match, merged: !!old, added, players: [...teams.blue, ...teams.red].map((e) => players.find((p) => p.id === e.player)), rule: R[match.ruleset] };
 }
 
@@ -430,6 +447,7 @@ async function doWin(i, env, side, ruleId, withPos, order) {
   const team = (list) => list.map((player, n) => ({ player, ...(withPos === '1' ? { pos: POS[n] } : {}) }));
   matches.push({ id, date: kstNow(), ruleset: ruleId, winner: side, teams: { blue: team(ids.slice(0, half)), red: team(ids.slice(half)) }, source: 'discord' });
   await write(env, 'matches', matchesText(matches), sha, `봇: 경기 기록 ${id} (${side} 승)`);
+  await earn(env, matches, null, [id]);
   const who = (i.member?.user ?? i.user).id;
   return { content: `${base(i)}\n\n✅ **${side === 'blue' ? '🟦 블루' : '🟥 레드'} 승리**로 기록했어요 (<@${who}>) · 사이트에는 1~2분 뒤 반영돼요`,
     components: [row(btn('기록 취소', `undo|${id}`), { type: 2, style: 5, label: '전적 보기', url: `${env.SITE_URL}#/matches` })] };
@@ -440,6 +458,7 @@ async function doUndo(i, env, id) {
   const m = matches.find((x) => x.id === id);
   if (!m) return { content: `${base(i)}\n\n⚠️ 이미 취소된 기록이에요.`, components: [] };
   await write(env, 'matches', matchesText(matches.filter((x) => x.id !== id)), sha, `봇: 경기 기록 취소 ${id}`);
+  await earn(env, [], {}, [id]);
   const order = [...m.teams.blue, ...m.teams.red].map((e) => e.player).join(','), wp = m.teams.blue[0].pos ? 1 : 0;
   return { content: `${base(i)}\n\n↩️ 기록을 취소했어요. 다시 눌러서 기록할 수 있어요.`,
     components: [row(btn('블루 승', `w|blue|${m.ruleset}|${wp}|${order}`, 1), btn('레드 승', `w|red|${m.ruleset}|${wp}|${order}`, 4))] };
@@ -459,8 +478,11 @@ function later(i, ctx, first, work) {
 
 /* ---------- 진입점 ---------- */
 export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(onCron(env, { read, loadAll })); },
   async fetch(request, env, ctx) {
-    if (new URL(request.url).pathname === '/replay') return handleReplay(request, env, ctx);
+    const path = new URL(request.url).pathname;
+    if (path === '/replay') return handleReplay(request, env, ctx);
+    if (path.startsWith('/gspi/') || path.startsWith('/auth/')) return handleGspi(request, env, { read, loadAll });
     if (new URL(request.url).pathname === '/register') {
       // 슬래시 명령어를 디스코드에 (다시) 등록해요. 정해진 목록으로 덮어쓰기만 해서 누가 호출해도 결과는 같아요.
       if (!env.DISCORD_TOKEN || !env.GITHUB_TOKEN) return new Response('DISCORD_TOKEN, GITHUB_TOKEN 시크릿이 아직 없어요.', { status: 503 });
@@ -481,6 +503,7 @@ export default {
         if (i.data.name === '랭킹') return await cmdRank(i, env);
         if (i.data.name === '모집') return await cmdRecruit(i, env);
         if (i.data.name === '리플레이') return await cmdReplay(i, env);
+        if (i.data.name === '관리자') return await cmdAdmin(i, env);
         if (i.data.name === '등록') return later(i, ctx, { type: 5, data: { flags: EPHEMERAL } }, () => doRegister(i, env));
       }
       if (i.type === 3) {

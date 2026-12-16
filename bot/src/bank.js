@@ -1,0 +1,121 @@
+// 포인트(BP)와 건스피 거래 기록을 맡는 저장소 — Cloudflare Durable Object (SQLite).
+// 요청을 한 번에 하나씩만 처리해서, 여러 사람이 동시에 눌러도 잔액이 꼬이지 않아요.
+// 모든 변화는 ledger 한 표에 한 줄씩 쌓여요. 잔액 = amount 합계, 보유 주식 = shares 합계.
+export const SHARE = 1e6; // 주식 수는 100만분의 1 단위 정수로 저장해요 (소수점 거래)
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL,
+     amount INTEGER NOT NULL, ticker TEXT, shares INTEGER NOT NULL DEFAULT 0, price INTEGER, ref TEXT, memo TEXT, by TEXT)`,
+  'CREATE INDEX IF NOT EXISTS ledger_pid ON ledger (pid)',
+  'CREATE INDEX IF NOT EXISTS ledger_ref ON ledger (ref)',
+  'CREATE TABLE IF NOT EXISTS ticks (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, ts INTEGER NOT NULL, price INTEGER NOT NULL, info TEXT)',
+  'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
+];
+const bad = (msg) => { throw new Error(msg); };
+const int = (v) => (Number.isSafeInteger(Math.round(+v)) ? Math.round(+v) : bad('숫자가 이상해요'));
+
+export class Bank {
+  constructor(ctx) { this.sql = ctx.storage.sql; this.ready = false; }
+  all(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
+  run(q, ...b) { this.sql.exec(q, ...b); }
+
+  async fetch(request) {
+    if (!this.ready) { for (const q of SCHEMA) this.run(q); this.ready = true; }
+    try {
+      const a = await request.json();
+      const fn = this['op_' + a.op];
+      if (!fn) bad('모르는 요청이에요');
+      return Response.json(fn.call(this, a) ?? { ok: true });
+    } catch (e) { return Response.json({ error: e.message }, { status: 400 }); }
+  }
+
+  /* ---------- 설정 등 작은 값 ---------- */
+  kv(k) { const r = this.all('SELECT v FROM kv WHERE k = ?', k)[0]; return r ? JSON.parse(r.v) : null; }
+  op_kvGet({ k }) { return { v: this.kv(k) }; }
+  op_kvSet({ k, v }) { this.run('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, JSON.stringify(v)); }
+
+  /* ---------- 가격 ---------- */
+  last(ticker) { return this.all('SELECT ts, price, info FROM ticks WHERE ticker = ? ORDER BY id DESC LIMIT 1', ticker)[0] ?? null; }
+  // 가격이 바뀌었을 때만 한 줄 추가해요 (차트가 계단 모양이 돼요).
+  op_tick({ ticker, price, info = '', ts = Date.now() }) {
+    price = int(price);
+    const l = this.last(ticker), changed = !l || l.price !== price || l.info !== info;
+    if (changed) this.run('INSERT INTO ticks (ticker, ts, price, info) VALUES (?, ?, ?, ?)', ticker, ts, price, info);
+    return { changed };
+  }
+
+  /* ---------- 잔액 · 보유 ---------- */
+  bal(pid) { return this.all('SELECT COALESCE(SUM(amount), 0) AS b FROM ledger WHERE pid = ?', pid)[0].b; }
+  held(pid, ticker) { return this.all('SELECT COALESCE(SUM(shares), 0) AS s FROM ledger WHERE pid = ? AND ticker = ?', pid, ticker)[0].s; }
+  // 보유 수량과 평균 매수 금액: 그 사람의 거래를 처음부터 다시 따라가며 계산해요.
+  holdings(pid) {
+    const out = {};
+    for (const r of this.all('SELECT ticker, amount, shares FROM ledger WHERE pid = ? AND ticker IS NOT NULL ORDER BY id', pid)) {
+      const h = (out[r.ticker] ??= { sh: 0, cost: 0 });
+      if (r.shares > 0) { h.sh += r.shares; h.cost += -r.amount; }
+      else if (h.sh > 0) { h.cost -= Math.round(h.cost * (-r.shares / h.sh)); h.sh += r.shares; }
+    }
+    for (const k of Object.keys(out)) if (out[k].sh <= 0) delete out[k];
+    return out;
+  }
+  op_me({ pid }) {
+    return { bal: this.bal(pid), holdings: this.holdings(pid),
+      ledger: this.all('SELECT id, ts, kind, amount, ticker, shares, price, ref, memo FROM ledger WHERE pid = ? ORDER BY ts DESC, id DESC LIMIT 100', pid) };
+  }
+
+  // 누구나 볼 수 있는 현황: 가격 기록, 사람별 잔액 · 보유, 최근 거래, 경기별로 받은 포인트
+  op_state() {
+    const prices = {};
+    for (const r of this.all('SELECT ticker, ts, price, info FROM ticks WHERE id IN (SELECT MAX(id) FROM ticks GROUP BY ticker)')) prices[r.ticker] = { ts: r.ts, price: r.price, info: r.info };
+    return {
+      prices,
+      ticks: this.all('SELECT ticker, ts, price FROM ticks ORDER BY id').map((r) => [r.ticker, r.ts, r.price]),
+      balances: Object.fromEntries(this.all('SELECT pid, SUM(amount) AS b FROM ledger GROUP BY pid').map((r) => [r.pid, r.b])),
+      holdings: this.all('SELECT pid, ticker, SUM(shares) AS s FROM ledger WHERE ticker IS NOT NULL GROUP BY pid, ticker HAVING s > 0').map((r) => [r.pid, r.ticker, r.s]),
+      trades: this.all("SELECT ts, pid, kind, amount, ticker, shares, price FROM ledger WHERE kind IN ('buy', 'sell') ORDER BY id DESC LIMIT 30"),
+      earn: this.all("SELECT ref, pid, amount, memo FROM ledger WHERE kind = 'earn'").map((r) => [r.ref, r.pid, r.amount, r.memo]),
+      status: this.kv('status'),
+    };
+  }
+
+  /* ---------- 거래 ---------- */
+  // 사기: amount(BP)만큼. 팔기: shares(100만분의 1주 단위) 또는 amount(BP어치) 또는 all(전부).
+  op_trade({ pid, ticker, side, amount, shares, all, fee = 0 }) {
+    const l = this.last(ticker);
+    if (!l || l.price <= 0) bad('지금은 이 종목을 거래할 수 없어요 (가격 정보가 없어요)');
+    const price = l.price, now = Date.now();
+    if (side === 'buy') {
+      const a = int(amount);
+      if (a < 1) bad('1 BP 이상부터 살 수 있어요');
+      if (this.bal(pid) < a) bad('BP가 모자라요');
+      const cut = Math.round(a * fee), sh = Math.floor(((a - cut) * SHARE) / price);
+      if (sh < 1) bad('금액이 너무 작아요');
+      this.run('INSERT INTO ledger (pid, ts, kind, amount, ticker, shares, price, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', pid, now, 'buy', -a, ticker, sh, price, cut ? `수수료 ${cut}` : null);
+    } else if (side === 'sell') {
+      const have = this.held(pid, ticker);
+      const s = all ? have : shares != null ? int(shares) : Math.min(have, Math.ceil((int(amount) * SHARE) / price));
+      if (s < 1) bad('팔 주식이 없어요');
+      if (s > have) bad('가진 것보다 많이 팔 수 없어요');
+      const gross = Math.floor((s * price) / SHARE), cut = Math.round(gross * fee);
+      this.run('INSERT INTO ledger (pid, ts, kind, amount, ticker, shares, price, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', pid, now, 'sell', gross - cut, ticker, -s, price, cut ? `수수료 ${cut}` : null);
+    } else bad('사기 또는 팔기만 돼요');
+    return { price, ...this.op_me({ pid }) };
+  }
+
+  /* ---------- 포인트 지급 ---------- */
+  // 경기에서 받은 포인트를 다시 맞춰요: 그 경기(mids)의 예전 줄을 지우고 새로 넣어요. all 이면 전체를 다시.
+  op_syncEarn({ mids = [], rows = [], all = false }) {
+    if (all) this.run("DELETE FROM ledger WHERE kind = 'earn'");
+    else for (const id of mids) this.run("DELETE FROM ledger WHERE kind = 'earn' AND ref = ?", id);
+    for (const r of rows) this.run('INSERT INTO ledger (pid, ts, kind, amount, ref, memo) VALUES (?, ?, ?, ?, ?, ?)', r.pid, int(r.ts), 'earn', int(r.amount), r.ref, r.memo ?? null);
+    return { rows: rows.length };
+  }
+  op_adjust({ pid, amount, memo = '', by = '' }) {
+    if (!pid || !int(amount)) bad('대상과 포인트를 확인해 주세요');
+    this.run('INSERT INTO ledger (pid, ts, kind, amount, memo, by) VALUES (?, ?, ?, ?, ?, ?)', pid, Date.now(), 'admin', int(amount), String(memo).slice(0, 80), by);
+    return { bal: this.bal(pid) };
+  }
+  // 미등록 선수 기록을 본인 기록으로 합칠 때 포인트도 같이 옮겨요.
+  op_move({ from, to }) { this.run('UPDATE ledger SET pid = ? WHERE pid = ?', to, from); }
+  op_ledger({ limit = 200 }) { return { rows: this.all('SELECT id, pid, ts, kind, amount, ticker, shares, price, ref, memo, by FROM ledger ORDER BY ts DESC, id DESC LIMIT ?', Math.min(500, int(limit))) }; }
+}

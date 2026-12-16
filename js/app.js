@@ -1,6 +1,7 @@
 // 내전 도우미 — 빌드 없이 돌아가는 정적 앱. 데이터는 data/*.json 에서 읽어요.
 import { POS, POS_KO, MVP_KO, tierLabel, computeStats, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
 import { readRofl } from './rofl.js';
+import * as GS from './gspi.js';
 const BOT = 'https://lol-naejeon-bot.jd-compare.workers.dev'; // 리플레이 결과를 받아 기록하는 봇 서버
 const KEY = 'naejeon.ticket'; // 디스코드 /리플레이 로 받은 올리기 링크의 표식
 const POOL_KO = { sr: '협곡', aram: '칼바람' };
@@ -286,7 +287,7 @@ function matchCard(m, preview = false, defOpen = true, embed = false) {
     const kills = sum(side, 'k');
     return `<div class="pr">
       <span class="pl">${champFace(e.champion, e.lv)}${miniIcons(e)}${e.pos ? `<span class="pos">${POS_KO[e.pos]}</span>` : ''}
-        <span class="pn">${S.P[e.player] ? `<button class="pname ${guest(e) ? 'g' : ''}" data-act="player" data-id="${e.player}">${esc(name(e))}</button>` : `<b class="pname g">${esc(name(e))}</b>`}<span class="ps">${esc(e.champion ?? '')}${guest(e) ? '<i>미등록</i>' : ''}${entryTags(m, side, e, best)}</span></span></span>
+        <span class="pn">${S.P[e.player] ? `<button class="pname ${guest(e) ? 'g' : ''}" data-act="player" data-id="${e.player}">${esc(name(e))}</button>` : `<b class="pname g">${esc(name(e))}</b>`}<span class="ps">${esc(e.champion ?? '')}${guest(e) ? '<i>미등록</i>' : ''}${entryTags(m, side, e, best)}${preview ? '' : GS.bpTag(m.id, e.player)}</span></span></span>
       ${hasKda ? `<span class="c kda">${e.k != null ? `<b class="num">${e.k} / <em>${e.d}</em> / ${e.a}</b><small class="num ${kdaTone(e)}">${e.d === 0 ? 'Perfect' : ((e.k + e.a) / e.d).toFixed(2)}${kills ? `<span class="kp"> · 킬관여 ${Math.round(((e.k + e.a) / kills) * 100)}%</span>` : ''}</small>` : ''}</span>` : ''}
       ${rich ? `<span class="c dmg"><b class="num">${(e.dmg ?? 0).toLocaleString()}</b>${bar(e.dmg, maxDmg, side)}</span>
       <span class="c taken"><b class="num">${(e.taken ?? 0).toLocaleString()}</b>${bar(e.taken, maxTaken, 'gray')}</span>
@@ -548,7 +549,7 @@ function viewPlayer(id) {
     return `<section class="card prow ${win ? 'w' : 'l'}"><div class="prow-in">
         <div class="p-res"><b>${win ? '승리' : '패배'}</b><span>${r ? `${r.emoji} ${esc(r.name)}` : esc(m.ruleset)}</span><span>${fmtDate(m.date)}${m.duration ? ` · ${Math.round(mins)}분` : ''}</span>${r && !r.pool ? '<span class="ex">통계 제외</span>' : ''}</div>
         <div class="p-ch">${champFace(e.champion, e.lv)}${miniIcons(e)}<span class="p-cn"><b>${esc(e.champion ?? '')}</b>${e.pos ? `<small>${POS_KO[e.pos]}</small>` : ''}</span></div>
-        <div class="p-kda">${e.k != null ? `<b class="num">${e.k} / <em>${e.d}</em> / ${e.a}</b><small class="num ${kdaTone(e)}">${e.d === 0 ? 'Perfect' : ((e.k + e.a) / e.d).toFixed(2)} 평점${kills ? ` · 킬관여 ${Math.round(((e.k + e.a) / kills) * 100)}%` : ''}</small>` : '<small>상세 기록 없음</small>'}<span class="p-tags">${entryTags(m, side, e)}</span></div>
+        <div class="p-kda">${e.k != null ? `<b class="num">${e.k} / <em>${e.d}</em> / ${e.a}</b><small class="num ${kdaTone(e)}">${e.d === 0 ? 'Perfect' : ((e.k + e.a) / e.d).toFixed(2)} 평점${kills ? ` · 킬관여 ${Math.round(((e.k + e.a) / kills) * 100)}%` : ''}</small>` : '<small>상세 기록 없음</small>'}<span class="p-tags">${entryTags(m, side, e)}${GS.bpTag(m.id, id)}</span></div>
         <div class="p-st num">${e.dmg != null ? `<span>딜량 <b>${e.dmg.toLocaleString()}</b></span><span>CS <b>${e.cs}</b> (${(e.cs / mins).toFixed(1)})</span><span>골드 <b>${(e.gold / 1000).toFixed(1)}k</b></span>` : ''}</div>
         <div class="p-items">${buildIcons(e)}</div>
         <div class="p-teams"><div>${m.teams.blue.map(who).join('')}</div><div>${m.teams.red.map(who).join('')}</div></div>
@@ -560,7 +561,7 @@ function viewPlayer(id) {
   <section class="card profile" ${splash ? `style="background-image:linear-gradient(90deg,var(--bg) 35%,transparent),url('${splash}')"` : ''}>
     ${avatar(p, 76)}
     <div class="pf-in"><h1>${esc(p.name)}</h1>
-      <p class="small muted">${esc(tierLabel(p))}${p.guest ? '' : ` · 주 ${POS_KO[p.main]} / 부 ${POS_KO[p.sub]}`}${p.riotId ? ` · ${esc(p.riotId)}` : ''}${p.alts?.length ? ` · 부캐 ${esc(p.alts.join(', '))}` : ''}</p>
+      <p class="small muted">${esc(tierLabel(p))}${p.guest ? '' : ` · 주 ${POS_KO[p.main]} / 부 ${POS_KO[p.sub]}`}${p.riotId ? ` · ${esc(p.riotId)}` : ''}${p.alts?.length ? ` · 부캐 ${esc(p.alts.join(', '))}` : ''}${GS.balanceOf(p.id) != null ? ` · <a href="#/gspi"><b class="num">${GS.balanceOf(p.id).toLocaleString()} BP</b></a>` : ''}</p>
       ${titles(p).length ? `<p class="row" style="margin-top:8px;gap:6px">${titleBadges(p)}</p>` : ''}
       ${p.guest ? `<p class="small muted" style="margin-top:6px">리플레이로만 기록된 선수예요. 디스코드에서 <code>/등록</code> 에 같은 롤닉네임을 넣으면 정식 선수가 돼요.</p>` : ''}</div>
   </section>
@@ -595,12 +596,13 @@ function viewRules() {
 }
 
 /* ---------- 라우팅 · 이벤트 ---------- */
-const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules };
-const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? 'matches' : VIEWS[t] ? t : 'team'; };
+const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), admin: () => GS.viewAdmin() };
+const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? 'matches' : t.startsWith('gspi/') || t === 'admin' ? 'gspi' : VIEWS[t] ? t : 'team'; };
 const pageId = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? decodeURIComponent(t.slice(2)) : null; };
 function render() {
   const t = tab();
-  $('#app').innerHTML = pageId() ? viewPlayer(pageId()) : VIEWS[t]();
+  const h = location.hash.replace('#/', '').split('?')[0];
+  $('#app').innerHTML = pageId() ? viewPlayer(pageId()) : h.startsWith('gspi/') ? GS.view(h.slice(5)) : h === 'admin' ? GS.viewAdmin() : VIEWS[t]();
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === t));
 }
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); }
@@ -642,6 +644,8 @@ const ACT = {
   wipe: () => { if (!confirm('이 브라우저에 저장한 경기 기록을 모두 지울까요?')) return false; S.local = []; saveLocal(); },
 };
 
+Object.assign(ACT, GS.ACT);
+
 document.addEventListener('click', (ev) => {
   if (ev.target.closest('[data-close]')) { $('#sheet').hidden = true; return; }
   const el = ev.target.closest('[data-act]');
@@ -661,6 +665,6 @@ document.addEventListener('keydown', (ev) => {
 });
 // 검색창: 글자를 칠 때마다 화면 전체를 다시 그리면 입력이 끊기니까 목록만 바꿔요
 document.addEventListener('input', (ev) => { if (ev.target.id === 'q') $('#qlist').innerHTML = searchList(ev.target.value); });
-window.addEventListener('hashchange', () => { grabTicket(); $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { grabTicket(); GS.grabSession(); if (location.hash.startsWith('#/gspi')) GS.load(); $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
 
-load().then(render).catch((e) => { $('#app').innerHTML = `<p class="empty">데이터를 불러오지 못했어요 (${esc(e.message)})</p>`; });
+load().then(() => { render(); GS.init({ S, $, esc, toast, render, btn, chip, badge, BOT }); }).catch((e) => { $('#app').innerHTML = `<p class="empty">데이터를 불러오지 못했어요 (${esc(e.message)})</p>`; });

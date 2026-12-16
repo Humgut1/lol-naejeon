@@ -1,0 +1,259 @@
+// 건스피(모의 투자) · BP(BOOMSPERS POINT) 화면. 데이터는 봇 서버(/gspi/*)에서 받아요.
+import { TICKERS, BP_KO, bpConfig } from './core.js';
+
+const SKEY = 'naejeon.session'; // 디스코드 로그인 표식 (이 브라우저에 30일 동안 남아요)
+const SHARE = 1e6;
+const G = { state: null, me: null, token: localStorage.getItem(SKEY) ?? '', at: 0, range: 'w', err: '', trade: null, ledger: null, busy: false };
+let C; // app.js 가 넘겨주는 도구들 { S, $, esc, toast, render, btn, chip, badge, BOT }
+
+const n = (v) => Math.round(v).toLocaleString();
+const sh = (v) => (v / SHARE).toLocaleString(undefined, { maximumFractionDigits: 4 });
+const sign = (v) => (v > 0 ? '+' : '') + n(v);
+const tone = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
+const when = (ts) => { const d = new Date(ts), p = (x) => String(x).padStart(2, '0'); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const pname = (pid) => C.S.P[pid]?.name ?? pid;
+const price = (id) => G.state?.prices[id]?.price ?? 0;
+const tk = (id) => TICKERS.find((t) => t.id === id);
+
+/* ---------- 서버와 주고받기 ---------- */
+async function call(path, body) {
+  const r = await fetch(C.BOT + path, { method: body ? 'POST' : 'GET', headers: { ...(G.token ? { authorization: 'Bearer ' + G.token } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({ error: '서버 응답을 읽지 못했어요' }));
+  if (r.status === 401 && G.token) { G.token = ''; G.me = null; localStorage.removeItem(SKEY); }
+  if (!r.ok) throw new Error(j.error ?? '요청에 실패했어요');
+  return j;
+}
+export async function load(force = false) {
+  if (!force && Date.now() - G.at < 30000) return;
+  G.at = Date.now();
+  try {
+    const [state, me] = await Promise.all([call('/gspi/state'), G.token ? call('/gspi/me').catch(() => null) : null]);
+    G.state = state; G.me = me; G.err = '';
+    G.earn = {}; for (const [ref, pid, amount, memo] of state.earn) G.earn[ref + '|' + pid] = { amount, memo };
+  } catch (e) { G.err = e.message; }
+  C.render();
+}
+export function init(ctx) { C = ctx; grabSession(); load(); setInterval(() => { if (location.hash.startsWith('#/gspi') && !document.hidden) load(); }, 60000); }
+// 로그인하고 돌아왔을 때(#/gspi?s=…) 표식을 기억하고 주소에서는 지워요.
+export function grabSession() {
+  const [path, query] = location.hash.split('?'), q = new URLSearchParams(query ?? '');
+  if (!q.get('s') && !q.get('e')) return;
+  if (q.get('s')) { G.token = q.get('s'); localStorage.setItem(SKEY, G.token); G.at = 0; if (C) load(true); }
+  if (q.get('e')) setTimeout(() => C.toast(q.get('e')), 300);
+  history.replaceState(null, '', location.pathname + path);
+}
+
+/* ---------- 전적 화면에 붙는 "+N BP" ---------- */
+export const bpOf = (mid, pid) => G.earn?.[mid + '|' + pid] ?? null;
+export const bpTag = (mid, pid) => { const b = bpOf(mid, pid); return b ? `<span class="tag bp" title="${C.esc(b.memo ?? '')}">+${n(b.amount)} BP</span>` : ''; };
+export const balanceOf = (pid) => G.state?.balances[pid] ?? null;
+
+/* ---------- 계산 ---------- */
+// 기준 시각(from) 바로 전의 가격. 없으면 첫 가격.
+function priceAt(id, from) {
+  let p = null, first = null;
+  for (const [t, ts, v] of G.state?.ticks ?? []) { if (t !== id) continue; first ??= v; if (ts <= from) p = v; }
+  return p ?? first ?? 0;
+}
+const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+function change(id, from = dayStart()) { const base = priceAt(id, from), now = price(id); return { diff: now - base, pct: base ? ((now - base) / base) * 100 : 0 }; }
+const chg = (c) => `<span class="num gchg ${tone(c.diff)}">${sign(c.diff)} (${c.pct >= 0 ? '+' : ''}${c.pct.toFixed(1)}%)</span>`;
+function assets() { // 사람별 총 자산 = BP + 가진 주식의 지금 가치
+  const out = {};
+  for (const [pid, b] of Object.entries(G.state?.balances ?? {})) out[pid] = { bp: b, stock: 0 };
+  for (const [pid, id, s] of G.state?.holdings ?? []) (out[pid] ??= { bp: 0, stock: 0 }).stock += Math.floor((s * price(id)) / SHARE);
+  return Object.entries(out).map(([pid, a]) => ({ pid, ...a, total: a.bp + a.stock })).sort((a, b) => b.total - a.total);
+}
+
+/* ---------- 차트 (계단식 선 그래프) ---------- */
+const RANGES = { d: ['1일', 864e5], w: ['1주', 7 * 864e5], m: ['1달', 30 * 864e5], all: ['전체', 0] };
+function chart(id) {
+  const all = (G.state?.ticks ?? []).filter(([t]) => t === id).map(([, ts, v]) => [ts, v]);
+  if (!all.length) return '<p class="empty">아직 가격 기록이 없어요</p>';
+  const now = Date.now(), from = RANGES[G.range][1] ? now - RANGES[G.range][1] : all[0][0];
+  const pts = [[from, priceAt(id, from)], ...all.filter(([ts]) => ts > from), [now, price(id)]];
+  const W = 640, H = 220, P = 14, vs = pts.map((p) => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const x = (ts) => ((ts - from) / Math.max(1, now - from)) * W, y = (v) => P + (1 - (v - lo) / span) * (H - 2 * P);
+  let d = `M0,${y(pts[0][1]).toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) d += `H${x(pts[i][0]).toFixed(1)}V${y(pts[i][1]).toFixed(1)}`;
+  const cls = tone(pts.at(-1)[1] - pts[0][1]) || 'flat';
+  return `<div class="gchart ${cls}" data-pts="${C.esc(JSON.stringify(pts))}" data-from="${from}" data-now="${now}">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="가격 그래프">
+      <defs><linearGradient id="gfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+      <path d="${d}V${H}H0Z" fill="url(#gfill)"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    </svg><i class="gcur" hidden></i><span class="gtip num" hidden></span>
+    <span class="ghi num">최고 ${n(hi)}</span><span class="glo num">최저 ${n(lo)}</span></div>`;
+}
+// 그래프 위에 손가락·마우스를 올리면 그때의 가격을 보여줘요
+function hover(ev) {
+  const el = ev.target.closest?.('.gchart');
+  if (!el) return;
+  const box = el.getBoundingClientRect(), r = Math.min(1, Math.max(0, (ev.clientX - box.left) / box.width));
+  const from = +el.dataset.from, ts = from + r * (+el.dataset.now - from), pts = JSON.parse(el.dataset.pts);
+  let v = pts[0][1]; for (const [t, p] of pts) if (t <= ts) v = p;
+  const cur = el.querySelector('.gcur'), tip = el.querySelector('.gtip');
+  cur.hidden = tip.hidden = false; cur.style.left = r * 100 + '%';
+  tip.textContent = `${n(v)} BP · ${when(ts)}`; tip.style.left = Math.min(78, Math.max(0, r * 100 - 11)) + '%';
+}
+
+/* ---------- 화면: 건스피 ---------- */
+const logo = (t) => `<span class="glogo ${t.id}">${t.id.slice(-1)}</span>`;
+const loginBtn = () => (G.state?.login === false ? '<span class="small muted">디스코드 로그인은 준비 중이에요</span>' : `<a class="${C.btn('primary')}" href="${C.BOT}/auth/login">디스코드로 로그인</a>`);
+
+function myCard() {
+  if (!G.me) return `<section class="card ghero"><div><h2>내전으로 모은 BP로 투자해 보세요</h2><p class="sub" style="margin:4px 0 0">로그인하면 내 포인트로 건스피를 사고팔 수 있어요. 한 번 로그인하면 이 브라우저에서는 30일 동안 유지돼요.</p></div>${loginBtn()}</section>`;
+  if (!G.me.pid) return `<section class="card ghero"><div><h2>아직 내전 선수로 등록하지 않았어요</h2><p class="sub" style="margin:4px 0 0">디스코드에서 <code>/등록</code> 을 먼저 하면 포인트를 받고 거래할 수 있어요.</p></div><button class="${C.btn('sm')}" data-act="glogout">로그아웃</button></section>`;
+  const hs = Object.entries(G.me.holdings), stock = hs.reduce((a, [id, h]) => a + Math.floor((h.sh * price(id)) / SHARE), 0), cost = hs.reduce((a, [, h]) => a + h.cost, 0);
+  return `<section class="card">
+    <div class="row between"><span class="small muted">${C.esc(G.me.name)} 님의 총 자산</span><span class="row">${G.me.admin ? `<a class="${C.btn('sm')}" href="#/admin">관리자</a>` : ''}<button class="${C.btn('sm')}" data-act="glogout">로그아웃</button></span></div>
+    <p class="gtotal num">${n(G.me.bal + stock)} <small>BP</small></p>
+    <div class="gsplit num"><span>쓸 수 있는 BP <b>${n(G.me.bal)}</b></span><span>주식 <b>${n(stock)}</b></span>${cost ? `<span>평가 손익 <b class="${tone(stock - cost)}">${sign(stock - cost)} (${(((stock - cost) / cost) * 100).toFixed(1)}%)</b></span>` : ''}</div>
+    ${hs.length ? `<div class="glist" style="margin-top:12px">${hs.map(([id, h]) => { const t = tk(id), val = Math.floor((h.sh * price(id)) / SHARE);
+      return `<a class="grow" href="#/gspi/${id}">${logo(t)}<span class="gname"><b>${t.name}</b><small class="num">${sh(h.sh)}주 · 평균 ${n((h.cost * SHARE) / h.sh)}</small></span><span class="gpr"><b class="num">${n(val)}</b><small class="num ${tone(val - h.cost)}">${sign(val - h.cost)} (${h.cost ? (((val - h.cost) / h.cost) * 100).toFixed(1) : '0.0'}%)</small></span></a>`; }).join('')}</div>` : ''}
+  </section>`;
+}
+
+function ledgerRow(r, who = false) {
+  const m = r.ref && C.S.matches.find((x) => x.id === r.ref), rule = m && C.S.R[m.ruleset];
+  const what = r.kind === 'earn' ? `${rule ? `${rule.emoji} ${C.esc(rule.name)}` : '내전'}<small>${C.esc(r.memo ?? '')}</small>`
+    : r.kind === 'buy' || r.kind === 'sell' ? `${tk(r.ticker)?.name ?? r.ticker} ${r.kind === 'buy' ? '사기' : '팔기'}<small class="num">${sh(Math.abs(r.shares))}주 · 1주 ${n(r.price)}${r.memo ? ' · ' + C.esc(r.memo) : ''}</small>`
+    : `관리자 ${r.amount >= 0 ? '지급' : '차감'}<small>${C.esc(r.memo ?? '')}</small>`;
+  return `<div class="lrow"><span class="lw num">${when(r.ts)}</span><span class="lt">${who ? `<b>${C.esc(pname(r.pid))}</b> · ` : ''}${what}</span><b class="num ${r.amount >= 0 ? 'plus' : ''}">${sign(r.amount)}</b></div>`;
+}
+
+function viewHome() {
+  const cfg = bpConfig(G.state.config), rich = assets().filter((a) => C.S.P[a.pid]).slice(0, 10), st = G.state.status;
+  return `${myCard()}
+  <section class="card"><div class="row between"><h2>건스피</h2><span class="small muted">${st ? `${when(st.ts)} 확인${st.ok ? '' : ' · 가격을 받아오지 못했어요'}` : ''}</span></div>
+    <p class="sub">솔로 랭크 점수가 곧 가격이에요. 아이언 IV 0LP가 0, 한 단계에 100, 한 티어에 400.</p>
+    <div class="glist">${TICKERS.map((t) => { const p = G.state.prices[t.id];
+      return `<a class="grow" href="#/gspi/${t.id}">${logo(t)}<span class="gname"><b>${t.name}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) : '-'}</b>${p ? chg(change(t.id)) : '<small>가격 없음</small>'}</span></a>`; }).join('')}</div>
+  </section>
+  <div class="gcols">
+    <section class="card"><h2>부자 순위</h2><p class="sub">BP와 주식을 합친 총 자산</p>
+      ${rich.length ? rich.map((a, i) => `<div class="lrow"><span class="lw rk num">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span><span class="lt"><button class="pname" data-act="player" data-id="${a.pid}">${C.esc(pname(a.pid))}</button>${a.stock ? `<small class="num">주식 ${n(a.stock)}</small>` : ''}</span><b class="num">${n(a.total)}</b></div>`).join('') : '<p class="empty">아직 포인트가 없어요</p>'}
+    </section>
+    <section class="card"><h2>최근 거래</h2><p class="sub">누가 무엇을 사고팔았는지</p>
+      ${G.state.trades.length ? G.state.trades.slice(0, 10).map((r) => ledgerRow(r, true)).join('') : '<p class="empty">아직 거래가 없어요</p>'}
+    </section>
+  </div>
+  <section class="card"><h2>BP 얻는 법</h2><p class="sub">BOOMSPERS POINT — 내전에 참가하면 자동으로 쌓여요. 전적 화면에서 경기마다 받은 포인트를 볼 수 있어요.</p>
+    <div class="grules">${Object.entries(BP_KO).filter(([k]) => cfg[k]).map(([k, label]) => `<span><em>${label}</em><b class="num">+${n(cfg[k])}</b></span>`).join('')}</div>
+    <p class="small muted" style="margin-top:10px">경기 종류별 배수: 협곡 ×${cfg.mult.sr} · 칼바람 ×${cfg.mult.aram} · 통계 제외 룰 ×${cfg.mult.none}${cfg.fee ? ` · 거래 수수료 ${(cfg.fee * 100).toFixed(1)}%` : ''}</p>
+  </section>
+  ${G.me?.pid ? `<section class="card"><h2>내 포인트 내역</h2><p class="sub">최근 100건</p>${G.me.ledger.length ? G.me.ledger.map((r) => ledgerRow(r)).join('') : '<p class="empty">아직 내역이 없어요</p>'}</section>` : ''}`;
+}
+
+function viewTicker(id) {
+  const t = tk(id), p = G.state.prices[id];
+  if (!t) return '<p class="empty">없는 종목이에요</p>';
+  const c = change(id, RANGES[G.range][1] ? Date.now() - RANGES[G.range][1] : 0), h = G.me?.holdings?.[id], val = h ? Math.floor((h.sh * price(id)) / SHARE) : 0;
+  const trades = G.state.trades.filter((r) => r.ticker === id).slice(0, 8);
+  return `<a class="small muted" href="#/gspi">‹ 건스피</a>
+  <section class="card">
+    <div class="row" style="gap:10px">${logo(t)}<div><h2 style="margin:0">${t.name}</h2><p class="small muted">${C.esc(t.riotId)}</p></div></div>
+    <p class="gtotal num">${p ? n(p.price) : '-'} <small>BP</small></p>
+    <p>${p ? `${chg(c)} <span class="small muted">${RANGES[G.range][0]} 동안</span>` : ''}</p>
+    ${p ? `<p class="small muted" style="margin-top:4px">${C.esc(p.info)}</p>` : ''}
+    ${chart(id)}
+    <div class="chips gr">${Object.entries(RANGES).map(([k, [label]]) => C.chip(G.range === k, 'grange', k, label)).join('')}</div>
+    ${G.me?.pid ? `<div class="gbtns"><button class="gbuy" data-act="gbuy" data-id="${id}" ${p?.price ? '' : 'disabled'}>사기</button><button class="gsell" data-act="gsell" data-id="${id}" ${h ? '' : 'disabled'}>팔기</button></div>
+      <p class="small muted" style="margin-top:8px">쓸 수 있는 BP <b class="num">${n(G.me.bal)}</b></p>` : `<div class="ghero" style="margin-top:14px"><span class="small muted">거래하려면 로그인해 주세요</span>${G.me ? '' : loginBtn()}</div>`}
+  </section>
+  ${h ? `<section class="card"><h2>내 주식</h2><div class="gsplit num" style="margin-top:8px"><span>가진 수량 <b>${sh(h.sh)}주</b></span><span>지금 가치 <b>${n(val)}</b></span><span>산 금액 <b>${n(h.cost)}</b></span><span>손익 <b class="${tone(val - h.cost)}">${sign(val - h.cost)} (${h.cost ? (((val - h.cost) / h.cost) * 100).toFixed(1) : '0.0'}%)</b></span></div></section>` : ''}
+  <section class="card"><h2>최근 거래</h2>${trades.length ? trades.map((r) => ledgerRow(r, true)).join('') : '<p class="empty">아직 거래가 없어요</p>'}</section>`;
+}
+
+export function view(sub) {
+  if (!G.state) return `<p class="empty">${G.err ? `건스피를 불러오지 못했어요 (${C.esc(G.err)})` : '불러오는 중…'}</p>`;
+  return sub ? viewTicker(sub) : viewHome();
+}
+
+/* ---------- 사고팔기 창 ---------- */
+function tradeSheet() {
+  const { id, side } = G.trade, t = tk(id), p = price(id), h = G.me.holdings[id];
+  const max = side === 'buy' ? G.me.bal : Math.floor(((h?.sh ?? 0) * p) / SHARE);
+  return `<h2>${t.name} ${side === 'buy' ? '사기' : '팔기'}</h2>
+    <p class="small muted" style="margin-top:4px">지금 가격 <b class="num">${n(p)} BP</b> · ${side === 'buy' ? `쓸 수 있는 BP ${n(max)}` : `팔 수 있는 금액 ${n(max)} BP (${sh(h?.sh ?? 0)}주)`}</p>
+    <label class="gin"><input id="gamt" class="num" type="number" inputmode="numeric" min="1" max="${max}" placeholder="얼마나 ${side === 'buy' ? '살까요' : '팔까요'}?" autocomplete="off"><span>BP</span></label>
+    <div class="chips">${[[10, '10%'], [25, '25%'], [50, '50%'], [100, '전부']].map(([k, label]) => `<button class="gq" data-act="gpct" data-id="${k}">${label}</button>`).join('')}</div>
+    <p class="small muted num" id="gest" style="margin:10px 0 14px">금액을 넣으면 몇 주인지 보여드려요</p>
+    <button class="${side === 'buy' ? 'gbuy' : 'gsell'} wide" data-act="gsend" id="gsend">${side === 'buy' ? '사기' : '팔기'}</button>`;
+}
+function estimate() {
+  const el = C.$('#gamt'), out = C.$('#gest');
+  if (!el || !G.trade) return;
+  const a = Math.floor(+el.value || 0), p = price(G.trade.id);
+  out.textContent = a > 0 && p ? `약 ${sh(Math.floor((a * SHARE) / p))}주 ${G.trade.side === 'buy' ? '사요' : '팔아요'}` : '금액을 넣으면 몇 주인지 보여드려요';
+}
+function openTrade(id, side) { G.trade = { id, side, all: false }; C.$('#sheet-content').innerHTML = tradeSheet(); C.$('#sheet').hidden = false; C.$('#gamt').focus(); return false; }
+async function sendTrade() {
+  const a = Math.floor(+C.$('#gamt').value || 0), { id, side, all } = G.trade;
+  if (a < 1) { C.toast('금액을 넣어주세요'); return; }
+  if (G.busy) return; G.busy = true; C.$('#gsend').disabled = true;
+  try {
+    const r = await call('/gspi/trade', { ticker: id, side, ...(side === 'sell' && all ? { all: true } : { amount: a }) });
+    Object.assign(G.me, { bal: r.bal, holdings: r.holdings, ledger: r.ledger });
+    C.$('#sheet').hidden = true; C.toast(side === 'buy' ? '샀어요!' : '팔았어요!');
+    await load(true);
+  } catch (e) { C.toast(e.message); if (C.$('#gsend')) C.$('#gsend').disabled = false; }
+  G.busy = false;
+}
+
+/* ---------- 화면: 관리자 ---------- */
+const field = (id, label, value, step = 1) => `<label class="afield"><span>${label}</span><input class="num" id="${id}" type="number" step="${step}" min="0" value="${value}"></label>`;
+export function viewAdmin() {
+  if (!G.state) return view();
+  if (!G.me?.admin) return `<section class="card ghero"><div><h2>관리자 페이지</h2><p class="sub" style="margin:4px 0 0">정해 둔 디스코드 계정만 들어올 수 있어요. 디스코드에서 <code>/관리자</code> 를 치거나, 관리자 계정으로 로그인해 주세요.</p></div>${G.me ? `<button class="${C.btn('sm')}" data-act="glogout">다른 계정으로</button>` : loginBtn()}</section>`;
+  const cfg = bpConfig(G.state.config), st = G.state.status;
+  const people = [...C.S.players].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  return `<section class="card"><div class="row between"><h2>가격 (솔랭 점수)</h2><button class="${C.btn('sm')}" data-act="arefresh">지금 새로 받아오기</button></div>
+    <p class="sub">10분마다 자동으로 받아와요. ${st ? `마지막 확인 ${when(st.ts)} · ${st.ok ? '정상' : '<b class="down">실패</b>'}` : '아직 확인한 적이 없어요'}</p>
+    ${st && !st.ok ? `<p class="small" style="margin-bottom:10px">${Object.entries(st.errors).map(([k, v]) => `${C.esc(tk(k)?.name ?? '전체')}: ${C.esc(v)}`).join('<br>')}</p>` : ''}
+    ${TICKERS.map((t) => `<div class="arow"><span>${logo(t)}<b>${t.name}</b><small class="muted">${C.esc(G.state.prices[t.id]?.info ?? '가격 없음')}</small></span><span class="row"><input class="num" id="ap-${t.id}" type="number" min="0" value="${price(t.id)}"><button class="${C.btn('sm')}" data-act="aprice" data-id="${t.id}">직접 정하기</button></span></div>`).join('')}
+    <p class="small muted" style="margin-top:8px">직접 정한 가격은 다음 자동 확인 때 실제 솔랭 점수로 다시 바뀌어요.</p>
+  </section>
+  <section class="card"><h2>포인트 규칙</h2><p class="sub">저장하면 지금까지의 모든 경기 포인트를 새 규칙으로 다시 계산해요.</p>
+    <div class="agrid">${Object.entries(BP_KO).map(([k, label]) => field('ac-' + k, label, cfg[k])).join('')}
+      ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}</div>
+    <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="aconfig">규칙 저장</button><button class="${C.btn()}" data-act="aresync">포인트만 다시 계산</button></div>
+  </section>
+  <section class="card"><h2>포인트 직접 주기 · 빼기</h2><p class="sub">이벤트 상금이나 벌점에 써요. 빼려면 숫자 앞에 - 를 붙여요.</p>
+    <div class="row"><select id="aa-pid">${people.map((p) => `<option value="${p.id}">${C.esc(p.name)}${p.guest ? ' (미등록)' : ''} · ${n(G.state.balances[p.id] ?? 0)} BP</option>`).join('')}</select>
+      <input class="num" id="aa-amt" type="number" placeholder="포인트" style="width:110px"><input id="aa-memo" placeholder="이유 (예: 이벤트 상금)" maxlength="80" style="flex:1;min-width:140px"><button class="${C.btn()}" data-act="aadjust">적용</button></div>
+  </section>
+  <section class="card"><div class="row between"><h2>전체 기록</h2><button class="${C.btn('sm')}" data-act="aledger">${G.ledger ? '새로 고침' : '불러오기'}</button></div>
+    ${G.ledger ? G.ledger.map((r) => ledgerRow(r, true)).join('') || '<p class="empty">기록이 없어요</p>' : '<p class="sub" style="margin:4px 0 0">모든 사람의 포인트 · 거래 기록 최근 300건</p>'}
+  </section>`;
+}
+async function admin(body, done) {
+  if (G.busy) return; G.busy = true;
+  try { const r = await call('/gspi/admin', body); if (body.action === 'ledger') G.ledger = r.rows; C.toast(done(r)); await load(true); }
+  catch (e) { C.toast(e.message); }
+  G.busy = false;
+}
+const val = (id) => C.$('#' + id).value;
+
+export const ACT = {
+  grange: (id) => { G.range = id; },
+  glogout: () => { G.token = ''; G.me = null; localStorage.removeItem(SKEY); },
+  gbuy: (id) => openTrade(id, 'buy'),
+  gsell: (id) => openTrade(id, 'sell'),
+  gpct: (k) => { const el = C.$('#gamt'); el.value = Math.floor((+el.max * +k) / 100); G.trade.all = +k === 100; estimate(); return false; },
+  gsend: () => { sendTrade(); return false; },
+  arefresh: () => { admin({ action: 'refresh' }, (r) => (r.ok ? '가격을 새로 받아왔어요' : '받아오지 못했어요: ' + Object.values(r.errors)[0])); return false; },
+  aprice: (id) => { admin({ action: 'price', ticker: id, price: +val('ap-' + id) }, () => '가격을 바꿨어요'); return false; },
+  aresync: () => { admin({ action: 'resync' }, (r) => `경기 포인트 ${r.rows}건을 다시 계산했어요`); return false; },
+  aconfig: () => {
+    const config = { mult: { sr: +val('ac-m-sr'), aram: +val('ac-m-aram'), none: +val('ac-m-none') }, fee: +val('ac-fee') / 100 };
+    for (const k of Object.keys(BP_KO)) config[k] = +val('ac-' + k);
+    admin({ action: 'config', config }, (r) => `저장했어요 · 경기 포인트 ${r.rows}건 다시 계산`); return false;
+  },
+  aadjust: () => { const amount = +val('aa-amt'); if (!amount) { C.toast('포인트를 넣어주세요'); return false; }
+    admin({ action: 'adjust', pid: val('aa-pid'), amount, memo: val('aa-memo') }, (r) => `적용했어요 · 지금 ${n(r.bal)} BP`); return false; },
+  aledger: () => { admin({ action: 'ledger' }, () => '불러왔어요'); return false; },
+};
+
+document.addEventListener('input', (ev) => { if (ev.target.id === 'gamt') { if (G.trade) G.trade.all = false; estimate(); } });
+document.addEventListener('pointermove', hover);
+document.addEventListener('pointerdown', hover);

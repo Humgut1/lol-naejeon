@@ -1,0 +1,149 @@
+// 건스피(모의 투자)와 BP(BOOMSPERS POINT): 디스코드 로그인, 거래, 관리자, 가격 갱신.
+// 포인트와 거래 기록은 bank.js(Durable Object)에 있고, 여기서는 누가 무엇을 할 수 있는지만 따져요.
+import { TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT } from '../../js/core.js';
+
+export const hasBank = (env) => !!env.BANK;
+export async function bank(env, op, args = {}) {
+  const r = await env.BANK.get(env.BANK.idFromName('main')).fetch('https://bank/', { method: 'POST', body: JSON.stringify({ op, ...args }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error ?? '저장소 오류');
+  return j;
+}
+
+/* ---------- 로그인 표식 (봇만 만들 수 있는 서명) ---------- */
+const DAYS = 30;
+async function hmac(env, text) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('gspi-session:' + env.DISCORD_TOKEN), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+}
+const same = (a, b) => { let d = a.length ^ b.length; for (let n = 0; n < a.length; n++) d |= a.charCodeAt(n) ^ (b.charCodeAt(n) || 0); return !d; };
+export async function sessionToken(env, uid, seconds = DAYS * 86400) { const body = `${uid}.${Math.floor(Date.now() / 1000) + seconds}`; return `${body}.${await hmac(env, body)}`; }
+async function checkSession(env, token) {
+  const [uid, exp, sig] = String(token ?? '').split('.');
+  if (!/^\d{1,25}$/.test(uid ?? '') || !/^\d{9,11}$/.test(exp ?? '') || !sig || !env.DISCORD_TOKEN || +exp < Date.now() / 1000) return null;
+  return same(await hmac(env, `${uid}.${exp}`), sig) ? uid : null;
+}
+export const isAdmin = (env, uid) => String(env.ADMIN_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean).includes(String(uid));
+
+/* ---------- 경기에서 받는 포인트 ---------- */
+export const getConfig = async (env) => bpConfig((await bank(env, 'kvGet', { k: 'config' })).v);
+// matches 에 든 경기들의 포인트를 다시 계산해서 넣어요. all 이면 전체를 지우고 다시, 아니면 mids 경기만.
+export async function syncEarn(env, matches, R, { mids = null, all = false } = {}) {
+  const cfg = await getConfig(env);
+  const list = all ? matches : matches.filter((m) => mids.includes(m.id));
+  const rows = list.flatMap((m) => matchBP(m, R, cfg).map((r) => ({ ...r, ref: m.id, ts: Date.parse(m.date) || Date.now() })));
+  return bank(env, 'syncEarn', { mids: mids ?? [], rows, all });
+}
+
+/* ---------- 가격: 솔랭 점수 ---------- */
+export async function refreshPrices(env) {
+  const errors = {};
+  if (!env.RIOT_API_KEY) errors.all = 'RIOT_API_KEY 가 없어요';
+  else for (const t of TICKERS) {
+    try {
+      const get = async (url) => {
+        const r = await fetch(url, { headers: { 'X-Riot-Token': env.RIOT_API_KEY } });
+        if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'Riot 키가 만료됐거나 권한이 없어요' : r.status === 404 ? '계정을 찾지 못했어요' : `Riot API 응답 ${r.status}`);
+        return r.json();
+      };
+      let puuid = (await bank(env, 'kvGet', { k: 'puuid:' + t.id })).v;
+      if (!puuid) {
+        const [name, tag] = t.riotId.split('#');
+        puuid = (await get(`https://asia.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`)).puuid;
+        await bank(env, 'kvSet', { k: 'puuid:' + t.id, v: puuid });
+      }
+      const e = (await get(`https://kr.api.riotgames.com/lol/league/v4/entries/by-puuid/${puuid}`)).find((q) => q.queueType === 'RANKED_SOLO_5x5');
+      if (!e) throw new Error('이번 시즌 솔랭 기록이 없어요');
+      const rank = { tier: e.tier, rank: e.rank, lp: e.leaguePoints };
+      await bank(env, 'tick', { ticker: t.id, price: rankPrice(rank), info: `${rankLabel(rank)} · ${e.wins}승 ${e.losses}패` });
+    } catch (err) { errors[t.id] = err.message; }
+  }
+  const status = { ts: Date.now(), ok: !Object.keys(errors).length, errors };
+  await bank(env, 'kvSet', { k: 'status', v: status });
+  return status;
+}
+
+/* ---------- 디스코드 로그인 (OAuth) ---------- */
+async function authLogin(request, env) {
+  const exp = Math.floor(Date.now() / 1000) + 600;
+  const q = new URLSearchParams({ client_id: env.DISCORD_APP_ID, response_type: 'code', scope: 'identify', redirect_uri: new URL('/auth/callback', request.url).href, state: `${exp}.${await hmac(env, 'state.' + exp)}`, prompt: 'none' });
+  return Response.redirect('https://discord.com/oauth2/authorize?' + q, 302);
+}
+async function authCallback(request, env) {
+  const url = new URL(request.url), back = (hash) => Response.redirect(env.SITE_URL + hash, 302);
+  const [exp, sig] = (url.searchParams.get('state') ?? '').split('.');
+  if (!url.searchParams.get('code') || !/^\d{9,11}$/.test(exp ?? '') || +exp < Date.now() / 1000 || !same(await hmac(env, 'state.' + exp), sig ?? '')) return back('#/gspi?e=' + encodeURIComponent('로그인을 다시 시도해 주세요'));
+  if (!env.DISCORD_CLIENT_SECRET) return back('#/gspi?e=' + encodeURIComponent('로그인 설정이 아직 끝나지 않았어요 (DISCORD_CLIENT_SECRET)'));
+  const tok = await fetch('https://discord.com/api/v10/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: env.DISCORD_APP_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: url.origin + '/auth/callback' }) });
+  const access = tok.ok ? (await tok.json()).access_token : null;
+  const me = access ? await fetch('https://discord.com/api/v10/users/@me', { headers: { authorization: `Bearer ${access}` } }) : null;
+  if (!me?.ok) return back('#/gspi?e=' + encodeURIComponent('디스코드 로그인에 실패했어요'));
+  return back('#/gspi?s=' + (await sessionToken(env, (await me.json()).id)));
+}
+
+/* ---------- 사이트가 부르는 주소 ---------- */
+const num = (v, min, max, int = true) => { const x = int ? Math.round(+v) : +v; if (!Number.isFinite(x) || x < min || x > max) throw new Error('숫자를 확인해 주세요'); return x; };
+function cleanConfig(c) {
+  const out = { mult: {} };
+  for (const k of Object.keys(BP_DEFAULT)) if (k !== 'mult' && k !== 'fee') out[k] = num(c?.[k] ?? BP_DEFAULT[k], 0, 100000);
+  for (const k of Object.keys(BP_DEFAULT.mult)) out.mult[k] = num(c?.mult?.[k] ?? BP_DEFAULT.mult[k], 0, 10, false);
+  out.fee = num(c?.fee ?? 0, 0, 0.2, false);
+  return out;
+}
+
+// deps = { read, loadAll }: 저장소(GitHub)의 선수 · 경기를 읽는 함수 (index.js 에서 받아요)
+export async function handleGspi(request, env, deps) {
+  const url = new URL(request.url), path = url.pathname;
+  if (path === '/auth/login') return authLogin(request, env);
+  if (path === '/auth/callback') return authCallback(request, env);
+  const site = new URL(env.SITE_URL).origin, from = request.headers.get('origin') ?? '';
+  const cors = { 'access-control-allow-origin': from === site || /^http:\/\/localhost(:\d+)?$/.test(from) ? from : site, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' };
+  const reply = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors } });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (!hasBank(env)) return reply(503, { error: '포인트 저장소가 아직 준비되지 않았어요' });
+  try {
+    if (path === '/gspi/state') return reply(200, { ...(await bank(env, 'state')), config: await getConfig(env), login: !!env.DISCORD_CLIENT_SECRET });
+    const uid = await checkSession(env, (request.headers.get('authorization') ?? '').replace(/^Bearer /, ''));
+    if (!uid) return reply(401, { error: '로그인이 필요해요' });
+    const admin = isAdmin(env, uid);
+    const player = async () => (await deps.read(env, 'players')).data.find((p) => p.discordId === uid) ?? null;
+    if (path === '/gspi/me') {
+      const p = await player();
+      return reply(200, { uid, admin, pid: p?.id ?? null, name: p?.name ?? null, ...(p ? await bank(env, 'me', { pid: p.id }) : { bal: 0, holdings: {}, ledger: [] }) });
+    }
+    if (request.method !== 'POST') return reply(405, { error: 'POST 만 받아요' });
+    const body = await request.json().catch(() => ({}));
+    if (path === '/gspi/trade') {
+      const p = await player();
+      if (!p) return reply(403, { error: '내전 선수로 등록한 사람만 거래할 수 있어요. 디스코드에서 /등록 을 먼저 해주세요.' });
+      if (!TICKERS.some((t) => t.id === body.ticker)) return reply(400, { error: '없는 종목이에요' });
+      const { fee } = await getConfig(env);
+      return reply(200, await bank(env, 'trade', { pid: p.id, ticker: body.ticker, side: body.side, amount: body.amount, shares: body.shares, all: body.all === true, fee }));
+    }
+    if (path === '/gspi/admin') {
+      if (!admin) return reply(403, { error: '관리자만 쓸 수 있어요' });
+      const a = body.action;
+      const resync = async () => { const all = await deps.loadAll(env); return syncEarn(env, all.matches, all.R, { all: true }); };
+      if (a === 'config') { await bank(env, 'kvSet', { k: 'config', v: cleanConfig(body.config) }); return reply(200, { config: await getConfig(env), ...(await resync()) }); }
+      if (a === 'resync') return reply(200, await resync());
+      if (a === 'adjust') return reply(200, await bank(env, 'adjust', { pid: String(body.pid ?? ''), amount: num(body.amount, -1e7, 1e7), memo: body.memo, by: uid }));
+      if (a === 'refresh') return reply(200, await refreshPrices(env));
+      if (a === 'price') { if (!TICKERS.some((t) => t.id === body.ticker)) throw new Error('없는 종목이에요'); return reply(200, await bank(env, 'tick', { ticker: body.ticker, price: num(body.price, 0, 100000), info: '관리자가 직접 입력' })); }
+      if (a === 'ledger') return reply(200, await bank(env, 'ledger', { limit: 300 }));
+      return reply(400, { error: '모르는 요청이에요' });
+    }
+    return reply(404, { error: '없는 주소예요' });
+  } catch (e) { return reply(String(e.message).startsWith('GitHub') ? 502 : 400, { error: e.message }); }
+}
+
+// 10분마다: 가격 갱신. 처음 한 번은 지금까지의 경기 포인트를 모두 넣어요.
+export async function onCron(env, deps) {
+  if (!hasBank(env)) return;
+  if (!(await bank(env, 'kvGet', { k: 'earnInit' })).v) {
+    const all = await deps.loadAll(env);
+    await syncEarn(env, all.matches, all.R, { all: true });
+    await bank(env, 'kvSet', { k: 'earnInit', v: Date.now() });
+  }
+  await refreshPrices(env);
+}

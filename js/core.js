@@ -155,3 +155,46 @@ export function balance(players, rule, st) {
   });
   return { kind: 'teams', options };
 }
+
+/* ---------- 건스피 · BP (BOOMSPERS POINT) ---------- */
+// 종목: 솔랭 점수가 곧 가격이에요.
+export const TICKERS = [
+  { id: 'GSPA', name: '건스피 A', riotId: '건생마#KR1' },
+  { id: 'GSPC', name: '건스피 C', riotId: '외쳐킹건호#KR1' },
+];
+const RANK_TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND'];
+export const RANK_KO = { IRON: '아이언', BRONZE: '브론즈', SILVER: '실버', GOLD: '골드', PLATINUM: '플래티넘', EMERALD: '에메랄드', DIAMOND: '다이아', MASTER: '마스터', GRANDMASTER: '그랜드마스터', CHALLENGER: '챌린저' };
+// 아이언 IV 0LP = 0, 한 단계 = 100, 한 티어 = 400, LP 는 그대로 더해요. 마스터 이상은 2800 + LP.
+export function rankPrice({ tier, rank, lp = 0 }) {
+  const t = RANK_TIERS.indexOf(tier);
+  if (t < 0) return RANK_KO[tier] ? 2800 + lp : null;
+  return t * 400 + ({ IV: 0, III: 100, II: 200, I: 300 }[rank] ?? 0) + lp;
+}
+export const rankLabel = ({ tier, rank, lp = 0 }) => `${RANK_KO[tier] ?? tier}${RANK_TIERS.includes(tier) ? ' ' + rank : ''} ${lp}LP`;
+
+// 포인트 규칙 기본값 (관리자 페이지에서 바꿀 수 있어요). mult = 경기 종류별 배수, fee = 거래 수수료 비율.
+export const BP_DEFAULT = { join: 100, win: 50, mvp: 20, penta: 100, quad: 30, spree: 20, steal: 20, lvgap: 20, mult: { sr: 1, aram: 0.5, none: 0.5 }, fee: 0 };
+export const BP_KO = { join: '참가', win: '승리', mvp: 'MVP(딜량·탱킹·케어) 하나당', penta: '펜타킬', quad: '쿼드라킬', spree: '연속 3킬 이상 (협곡)', steal: '오브젝트 스틸 하나당 (협곡)', lvgap: '맞라인 4렙차 이상 (협곡)' };
+export const bpConfig = (c) => ({ ...BP_DEFAULT, ...(c ?? {}), mult: { ...BP_DEFAULT.mult, ...(c?.mult ?? {}) } });
+// 경기 하나에서 선수마다 받는 포인트. [{ pid, amount, memo }] — memo 는 "참가 100 · 승리 50" 같은 내역이에요.
+export function matchBP(m, R, cfg) {
+  cfg = bpConfig(cfg);
+  const pool = R[m.ruleset]?.pool ?? 'none', mult = cfg.mult[pool] ?? 1, best = mvp(m), out = [];
+  for (const side of ['blue', 'red']) for (const e of m.teams[side]) {
+    const parts = [['참가', cfg.join]];
+    if (m.winner === side) parts.push(['승리', cfg.win]);
+    for (const k of Object.keys(best)) if (best[k] === e.player) parts.push([MVP_KO[k], cfg.mvp]);
+    const penta = e.penta ?? (e.multi >= 5 ? 1 : 0), quad = e.quad ?? (e.multi === 4 ? 1 : 0);
+    if (penta) parts.push(['펜타킬', cfg.penta * penta]);
+    if (quad) parts.push(['쿼드라킬', cfg.quad * quad]);
+    if (pool === 'sr') {
+      if ((e.spree ?? 0) >= 3) parts.push(['연속킬', cfg.spree]);
+      if (e.steal) parts.push(['스틸', cfg.steal * e.steal]);
+      if (laneGap(m, side, e) >= 4) parts.push(['렙차', cfg.lvgap]);
+    }
+    const list = parts.filter(([, v]) => v);
+    const amount = Math.round(list.reduce((a, [, v]) => a + v, 0) * mult);
+    if (amount) out.push({ pid: e.player, amount, memo: list.map(([k, v]) => `${k} ${v}`).join(' · ') + (mult !== 1 ? ` (×${mult})` : '') });
+  }
+  return out;
+}
