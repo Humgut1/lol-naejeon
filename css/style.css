@@ -462,3 +462,4 @@ button.fame:hover { transform: translateY(-2px); background: var(--carrot-weak);
 .own-tier { color: var(--up); font-weight: 700; font-size: 11.5px; }
 .team li.drag { cursor: grab; user-select: none; } .team li.drag:active { cursor: grabbing; }
 .team li.pick { outline: 2px solid var(--up); outline-offset: -2px; }
+#tabs a[hidden] { display: none; }

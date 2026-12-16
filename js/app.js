@@ -640,13 +640,13 @@ function viewRules() {
 
 /* ---------- 라우팅 · 이벤트 ---------- */
 const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), admin: () => GS.viewAdmin(), guide: () => viewGuide({ esc, btn, state: GS.publicState() }) };
-const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? 'matches' : t.startsWith('gspi/') || t === 'admin' ? 'gspi' : VIEWS[t] ? t : 'team'; };
+const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? 'matches' : t === 'admin' ? 'admin' : t.startsWith('gspi/') ? 'gspi' : VIEWS[t] ? t : 'team'; };
 const pageId = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? decodeURIComponent(t.slice(2)) : null; };
 function render() {
   const t = tab();
   const h = location.hash.replace('#/', '').split('?')[0];
   $('#app').innerHTML = pageId() ? viewPlayer(pageId()) : h.startsWith('gspi/') ? GS.view(h.slice(5)) : h === 'admin' ? GS.viewAdmin() : VIEWS[t]();
-  document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === t));
+  document.querySelectorAll('#tabs a').forEach((a) => { a.classList.toggle('on', a.dataset.tab === t); if (a.dataset.tab === 'admin') a.hidden = !GS.isAdmin(); });
 }
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); }
 

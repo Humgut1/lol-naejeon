@@ -49,6 +49,7 @@ export function grabSession() {
 export const bpOf = (mid, pid) => G.earn?.[mid + '|' + pid] ?? null;
 export const bpTag = (mid, pid) => { const b = bpOf(mid, pid); return b ? `<span class="tag bp" title="${C.esc(b.memo ?? '')}">+${n(b.amount)} BP</span>` : ''; };
 export const publicState = () => G.state;
+export const isAdmin = () => !!G.me?.admin; // 관리자로 로그인했을 때만 관리자 탭을 보여줘요
 export const balanceOf = (pid) => G.state?.balances[pid] ?? null;
 
 /* ---------- 계산 ---------- */
