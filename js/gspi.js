@@ -282,39 +282,69 @@ const field = (id, label, value, step = 1) => `<label class="afield"><span>${lab
 export function viewAdmin() {
   if (!G.state) return view();
   if (!G.me?.admin) return `<section class="card ghero"><div><h2>관리자 페이지</h2><p class="sub" style="margin:4px 0 0">정해 둔 디스코드 계정만 들어올 수 있어요. 디스코드에서 <code>/관리자</code> 를 치거나, 관리자 계정으로 로그인해 주세요.</p></div>${G.me ? `<button class="${C.btn('sm')}" data-act="glogout">다른 계정으로</button>` : loginBtn()}</section>`;
-  const cfg = bpConfig(G.state.config), st = G.state.status, mc = mmrConfig(G.state.mmr);
+  const cfg = bpConfig(G.state.config), st = G.state.status, mc = mmrConfig(G.state.mmr), tab = G.atab ?? 'mmr';
   const people = [...C.S.players].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-  return `<section class="card"><div class="row between"><h2>가격 (솔랭 점수)</h2><button class="${C.btn('sm')}" data-act="arefresh">지금 새로 받아오기</button></div>
+  const head = `<section class="card ahead"><div><h2>🛠️ 관리자</h2><p class="sub" style="margin:2px 0 0">${C.esc(G.me.name ?? '')} 님으로 로그인했어요</p></div>
+    <div class="chips">${[['mmr', '레이팅'], ['bp', '포인트'], ['price', '건스피 가격'], ['log', '전체 기록']].map(([k, label]) => C.chip(tab === k, 'atab', k, label)).join('')}</div></section>`;
+
+  if (tab === 'price') return head + `<section class="card"><div class="row between"><h2>가격 (솔랭 점수)</h2><button class="${C.btn('sm')}" data-act="arefresh">지금 새로 받아오기</button></div>
     <p class="sub">10분마다 자동으로 받아와요. ${st ? `마지막 확인 ${when(st.ts)} · ${st.ok ? '정상' : '<b class="down">실패</b>'}` : '아직 확인한 적이 없어요'}</p>
     ${st && !st.ok ? `<p class="small" style="margin-bottom:10px">${Object.entries(st.errors).map(([k, v]) => `${C.esc(tk(k)?.name ?? '전체')}: ${C.esc(v)}`).join('<br>')}</p>` : ''}
     ${TICKERS.map((t) => `<div class="arow"><span>${logo(t)}<b>${t.name}</b><small class="muted">${C.esc(G.state.prices[t.id]?.info ?? '가격 없음')}${liq(t.id) ? ` · 청산까지 ${n(Math.max(0, liq(t.id).left))}점` : ''}</small></span><span class="row"><input class="num" id="ap-${t.id}" type="number" min="0" value="${price(t.id)}"><button class="${C.btn('sm')}" data-act="aprice" data-id="${t.id}">직접 정하기</button></span></div>`).join('')}
     <p class="small muted" style="margin-top:8px">가격을 직접 정하면 그 가격이 새 기준점이 되고, 그 뒤로는 솔랭 점수가 움직인 만큼만 (레버리지 배수로) 바뀌어요.</p>
   </section>
+  <section class="card"><h2>거래 규칙</h2>
+    <div class="agrid">${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}${field('ac-lev', '건스피 레버리지 (배)', cfg.lev, 0.5)}${field('ac-min', '최소 거래 수량 (주)', cfg.minSh)}
+      <label class="afield"><span>개장 시각</span><input id="ac-open" type="datetime-local" value="${localDT(cfg.open)}" style="width:auto"></label></div>
+    <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="aconfig">저장</button></div>
+  </section>`;
+
+  if (tab === 'bp') return head + `<section class="card"><h2>사람별 포인트</h2><p class="sub">✏️ 를 누르면 그 사람에게 포인트를 주거나 뺄 수 있어요 (이벤트 상금 · 벌점).</p>
+    <div class="atable">${people.filter((p) => !p.guest || G.state.balances[p.id]).sort((a, b) => (G.state.balances[b.id] ?? 0) - (G.state.balances[a.id] ?? 0)).map((p) => { const x = G.state.sums?.[p.id] ?? {};
+      return `<div class="aline"><span class="an"><b>${C.esc(p.name)}</b><small>${p.guest ? '미등록' : C.esc(p.tier ?? '')}</small></span><span class="small muted num">내전 ${n(x.earn ?? 0)}${x.admin ? ` · 관리자 ${sign(x.admin)}` : ''}</span><b class="num">${n(G.state.balances[p.id] ?? 0)} BP</b><button class="apen" data-act="abpedit" data-id="${p.id}" aria-label="${C.esc(p.name)} 포인트 고치기">✏️</button></div>`; }).join('')}</div>
+  </section>
   <section class="card"><h2>포인트 규칙</h2><p class="sub">저장하면 지금까지의 모든 경기 포인트를 새 규칙으로 다시 계산해요.</p>
     <div class="agrid">${Object.entries(BP_KO).map(([k, label]) => field('ac-' + k, label, cfg[k])).join('')}
-      ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}${field('ac-lev', '건스피 레버리지 (배)', cfg.lev, 0.5)}${field('ac-min', '최소 거래 수량 (주)', cfg.minSh)}
-      <label class="afield"><span>개장 시각</span><input id="ac-open" type="datetime-local" value="${localDT(cfg.open)}" style="width:auto"></label></div>
+      ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}</div>
     <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="aconfig">규칙 저장</button><button class="${C.btn()}" data-act="aresync">포인트만 다시 계산</button></div>
+  </section>`;
+
+  if (tab === 'log') return head + `<section class="card"><div class="row between"><h2>전체 기록</h2><button class="${C.btn('sm')}" data-act="aledger">${G.ledger ? '새로 고침' : '불러오기'}</button></div>
+    ${G.ledger ? G.ledger.map((r) => ledgerRow(r, true)).join('') || '<p class="empty">기록이 없어요</p>' : '<p class="sub" style="margin:4px 0 0">모든 사람의 포인트 · 거래 기록 최근 300건</p>'}
+  </section>`;
+
+  // 레이팅: 사람 × 라인 표. 칸마다 지금 점수와 ✏️ (시작 점수 = 자체 티어 정하기)
+  const cell = (p, pos) => { const x = C.S.mmr?.lane[pos][p.id], own = mc.seeds[p.id + '|' + pos] != null, v = x?.r ?? mmrSeed(p, pos, mc);
+    return `<button class="acell ${own ? 'own' : ''} ${p.main === pos ? 'main' : p.sub === pos ? 'sub' : 'off'}" data-act="aseedit" data-id="${p.id}|${pos}" aria-label="${C.esc(p.name)} ${POS_KO[pos]} 고치기"><b class="num">${v}</b><small>${own ? '자체' : p.main === pos ? '주' : p.sub === pos ? '부' : ''}${x?.g ? ` ${x.g}판` : ''}</small><i>✏️</i></button>`; };
+  return head + `<section class="card"><h2>사람별 레이팅</h2><p class="sub">칸을 누르면 그 사람 · 그 라인의 <b>시작 점수</b>를 직접 정할 수 있어요. 직접 정한 칸은 <b class="own-tier">자체</b>로 표시되고, 레이팅 화면에도 "자체 티어"로 나와요. 숫자는 지금 점수예요 (경기를 하면 시작 점수에서 오르내려요).</p>
+    <div class="mtable"><div class="mhead"><span>선수</span>${POS.map((k) => `<span>${POS_KO[k]}</span>`).join('')}</div>
+      ${people.filter((p) => !p.guest).sort((a, b) => mmrSeed(b, b.main, mc) - mmrSeed(a, a.main, mc)).map((p) => `<div class="mline"><span class="an"><b>${C.esc(p.name)}</b><small>${C.esc(p.tier ?? '티어 없음')}${p.division ? ' ' + p.division : ''}</small></span>${POS.map((k) => cell(p, k)).join('')}</div>`).join('')}</div>
   </section>
-  <section class="card"><h2>레이팅 규칙</h2><p class="sub">통계 탭의 라인별 레이팅에 쓰는 값이에요. 저장하면 바로 모든 사람 화면에 새 규칙으로 다시 계산돼요 (기록은 그대로).</p>
+  <section class="card"><h2>레이팅 규칙</h2><p class="sub">저장하면 바로 모든 사람 화면에 새 규칙으로 다시 계산돼요 (기록은 그대로).</p>
     <div class="agrid">${Object.entries(MMR_KO).map(([k, label]) => `<label class="afield"><span>${label}</span><input class="num" id="am-${k}" type="number" value="${mc[k]}"></label>`).join('')}
       ${field('am-perf', '맞라인 지표 반영 (최대 %)', Math.round(mc.perf * 100))}
       <label class="afield"><span>이 날부터 한 경기만 반영</span><input id="am-since" type="date" value="${new Date(mc.since + 9 * 3600e3).toISOString().slice(0, 10)}" style="width:auto"></label>
       <label class="afield"><span>등급 기준 (상위 %, S+ S A B C)</span><input id="am-grades" value="${mc.grades.join(' ')}" style="width:150px"></label></div>
     <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="ammr">레이팅 규칙 저장</button></div>
-    <h3 style="margin-top:18px">자체 티어 (시작 점수 직접 정하기)</h3><p class="sub">솔랭 티어 대신 쓸 시작 점수를 사람 · 라인별로 정해요. 이렇게 정한 사람은 레이팅 화면에 <b>자체 티어</b>로 표시돼요. 비워 두고 적용하면 솔랭 티어 기준으로 돌아가요.</p>
-    <div class="row"><select id="as-pid">${people.filter((p) => !p.guest).map((p) => `<option value="${p.id}">${C.esc(p.name)}</option>`).join('')}</select>
-      <select id="as-pos">${POS.map((k) => `<option value="${k}">${POS_KO[k]}</option>`).join('')}</select>
-      <input class="num" id="as-val" type="number" placeholder="시작 점수" style="width:120px"><button class="${C.btn()}" data-act="aseed">적용</button></div>
-    ${Object.keys(mc.seeds).length ? `<p class="small muted" style="margin-top:8px">자체 티어: ${Object.entries(mc.seeds).map(([k, v]) => { const [pid, pos] = k.split('|'); return `${C.esc(pname(pid))} ${POS_KO[pos]} <b class="num">${v}</b>`; }).join(' · ')}</p>` : ''}
-  </section>
-  <section class="card"><h2>포인트 직접 주기 · 빼기</h2><p class="sub">이벤트 상금이나 벌점에 써요. 빼려면 숫자 앞에 - 를 붙여요.</p>
-    <div class="row"><select id="aa-pid">${people.map((p) => `<option value="${p.id}">${C.esc(p.name)}${p.guest ? ' (미등록)' : ''} · ${n(G.state.balances[p.id] ?? 0)} BP</option>`).join('')}</select>
-      <input class="num" id="aa-amt" type="number" placeholder="포인트" style="width:110px"><input id="aa-memo" placeholder="이유 (예: 이벤트 상금)" maxlength="80" style="flex:1;min-width:140px"><button class="${C.btn()}" data-act="aadjust">적용</button></div>
-  </section>
-  <section class="card"><div class="row between"><h2>전체 기록</h2><button class="${C.btn('sm')}" data-act="aledger">${G.ledger ? '새로 고침' : '불러오기'}</button></div>
-    ${G.ledger ? G.ledger.map((r) => ledgerRow(r, true)).join('') || '<p class="empty">기록이 없어요</p>' : '<p class="sub" style="margin:4px 0 0">모든 사람의 포인트 · 거래 기록 최근 300건</p>'}
   </section>`;
+}
+// ✏️ 로 여는 작은 창: 시작 점수(자체 티어) 정하기 / 포인트 주기 · 빼기
+function openSheet(html, focus) { C.$('#sheet-content').innerHTML = html; C.$('#sheet').hidden = false; C.$(focus)?.focus(); return false; }
+function seedSheet(key) {
+  const [pid, pos] = key.split('|'), p = C.S.P[pid], mc = mmrConfig(G.state.mmr), own = mc.seeds[key] != null, base = mmrSeed(p, pos, { ...mc, seeds: {} });
+  return openSheet(`<h2>${C.esc(p.name)} · ${POS_KO[pos]}</h2>
+    <p class="small muted" style="margin-top:4px">솔랭 티어 기준 시작 점수 <b class="num">${base}</b>${own ? ` · 지금은 자체 티어 <b class="num">${mc.seeds[key]}</b>` : ''}</p>
+    <label class="gin"><input id="as-val" class="num" type="number" inputmode="numeric" min="0" max="5000" value="${own ? mc.seeds[key] : base}" autocomplete="off"><span>점</span></label>
+    <p class="small muted" style="margin:8px 0 12px">참고: 골드 1250 · 플래티넘 1400 안팎 · 에메랄드 1550~1660 · 다이아 1740~1810 · 마스터 1900 · 그랜드마스터 2050</p>
+    <button class="gbuy wide" data-act="aseed" data-id="${key}">자체 티어로 저장</button>
+    ${own ? `<button class="${C.btn()} wide" style="margin-top:8px;width:100%" data-act="aseedoff" data-id="${key}">솔랭 티어 기준으로 되돌리기</button>` : ''}`, '#as-val');
+}
+function bpSheet(pid) {
+  const p = C.S.P[pid];
+  return openSheet(`<h2>${C.esc(p.name)} 포인트</h2><p class="small muted" style="margin-top:4px">지금 <b class="num">${n(G.state.balances[pid] ?? 0)} BP</b> · 빼려면 숫자 앞에 - 를 붙여요</p>
+    <label class="gin"><input id="aa-amt" class="num" type="number" inputmode="numeric" placeholder="예: 1000 또는 -500" autocomplete="off"><span>BP</span></label>
+    <input id="aa-memo" placeholder="이유 (예: 이벤트 상금)" maxlength="80" style="width:100%;margin:10px 0 12px">
+    <button class="gbuy wide" data-act="aadjust" data-id="${pid}">적용</button>`, '#aa-amt');
 }
 async function admin(body, done) {
   if (G.busy) return; G.busy = true;
@@ -340,8 +370,10 @@ export const ACT = {
   aprice: (id) => { admin({ action: 'price', ticker: id, price: +val('ap-' + id) }, () => '가격을 바꿨어요'); return false; },
   aresync: () => { admin({ action: 'resync' }, (r) => `경기 포인트 ${r.rows}건을 다시 계산했어요`); return false; },
   aconfig: () => {
-    const config = { mult: { sr: +val('ac-m-sr'), aram: +val('ac-m-aram'), none: +val('ac-m-none') }, fee: +val('ac-fee') / 100, lev: +val('ac-lev'), minSh: +val('ac-min'), open: new Date(val('ac-open')).getTime() || 0 };
-    for (const k of Object.keys(BP_KO)) config[k] = +val('ac-' + k);
+    const cur = bpConfig(G.state.config), has = (id) => !!C.$('#' + id); // 탭에 보이는 칸만 읽고, 나머지는 지금 값 그대로
+    const config = { ...cur, mult: { ...cur.mult } };
+    if (has('ac-m-sr')) { config.mult = { sr: +val('ac-m-sr'), aram: +val('ac-m-aram'), none: +val('ac-m-none') }; for (const k of Object.keys(BP_KO)) config[k] = +val('ac-' + k); }
+    if (has('ac-fee')) Object.assign(config, { fee: +val('ac-fee') / 100, lev: +val('ac-lev'), minSh: +val('ac-min'), open: new Date(val('ac-open')).getTime() || 0 });
     admin({ action: 'config', config }, (r) => `저장했어요 · 경기 포인트 ${r.rows}건 다시 계산`); return false;
   },
   ammr: () => {
@@ -349,9 +381,14 @@ export const ACT = {
     for (const k of Object.keys(MMR_KO)) mmr[k] = +val('am-' + k);
     admin({ action: 'mmr', mmr }, () => '레이팅 규칙을 저장했어요'); return false;
   },
-  aseed: () => { const v = val('as-val'); admin({ action: 'mmrSeed', pid: val('as-pid'), pos: val('as-pos'), value: v === '' ? null : +v }, () => (v === '' ? '티어 기준으로 돌렸어요' : '시작 점수를 정했어요')); return false; },
-  aadjust: () => { const amount = +val('aa-amt'); if (!amount) { C.toast('포인트를 넣어주세요'); return false; }
-    admin({ action: 'adjust', pid: val('aa-pid'), amount, memo: val('aa-memo') }, (r) => `적용했어요 · 지금 ${n(r.bal)} BP`); return false; },
+  atab: (id) => { G.atab = id; },
+  aseedit: (key) => seedSheet(key),
+  abpedit: (pid) => bpSheet(pid),
+  aseed: (key) => { const v = val('as-val'), [pid, pos] = key.split('|'); if (v === '') { C.toast('점수를 넣어주세요'); return false; }
+    C.$('#sheet').hidden = true; admin({ action: 'mmrSeed', pid, pos, value: +v }, () => '자체 티어로 저장했어요'); return false; },
+  aseedoff: (key) => { const [pid, pos] = key.split('|'); C.$('#sheet').hidden = true; admin({ action: 'mmrSeed', pid, pos, value: null }, () => '솔랭 티어 기준으로 돌렸어요'); return false; },
+  aadjust: (pid) => { const amount = +val('aa-amt'), memo = val('aa-memo'); if (!amount) { C.toast('포인트를 넣어주세요'); return false; }
+    C.$('#sheet').hidden = true; admin({ action: 'adjust', pid, amount, memo }, (r) => `적용했어요 · 지금 ${n(r.bal)} BP`); return false; },
   aledger: () => { admin({ action: 'ledger' }, () => '불러왔어요'); return false; },
 };
 
