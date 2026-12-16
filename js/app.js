@@ -174,17 +174,26 @@ function uploadCard() {
     ${unknown.length ? `<p class="small muted" style="margin-top:8px">${badge('미등록', 'carrot')} ${unknown.length}명은 롤 닉네임으로 임시 기록돼요. 나중에 <code>/등록</code> 에 같은 롤닉네임을 넣으면 기록이 이어져요.</p>` : ''}
     <div class="chips" style="margin-top:12px">${S.rulesets.filter((r) => r.method !== 'captain').map((r) => chip(r.id === u.rule, 'uprule', r.id, `${r.emoji} ${esc(r.name)}`)).join('')}</div>
     ${need}
-    <p class="small muted" style="margin-top:10px">리플레이 파일에는 경기 날짜가 없어서 파일을 저장한 날짜를 넣어뒀어요. 다르면 고쳐주세요.</p>
-    <div class="row" style="margin-top:8px">
-      <label class="small muted">경기 날짜 <input class="field" id="update" type="date" style="width:auto" value="${localInput(u.date).slice(0, 10)}"></label>
+    <h3 style="font-size:15px;margin-top:16px">📅 언제 한 경기인가요?</h3>
+    <p class="small muted" style="margin-top:2px">리플레이 파일에는 경기 날짜가 없어요. 날짜를 골라야 등록할 수 있어요.</p>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">
+      <div class="chips">${[[0, '오늘'], [1, '어제']].map(([n, l]) => chip(u.asked && dayOf(u.date) === dayAgo(n), 'upday', n, `${l} (${fmtDate(dayAgo(n) + 'T12:00')})`)).join('')}</div>
+      <label class="small muted">다른 날 <input class="field" id="update" type="date" style="width:auto" max="${dayAgo(0)}" value="${u.asked ? dayOf(u.date) : ''}"></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <span class="small">${u.asked ? `<b>${fmtDate(u.date)}</b> 경기로 등록해요` : badge('날짜를 골라주세요', 'carrot')}</span>
       <span style="flex:1"></span>
       <button class="${btn('sm')}" data-act="upcancel">${S.queue.length ? '건너뛰기' : '취소'}</button>
-      ${S.queue.length ? `<button class="${btn('sm')}" data-act="upall" ${u.busy || !ticketOk() ? 'disabled' : ''}>${S.queue.length + 1}판 모두 등록</button>` : ''}
-      <button class="${btn('primary sm')}" data-act="upsend" ${u.busy || !ticketOk() ? 'disabled' : ''}>${u.busy ? '등록 중…' : '등록하기'}</button>
+      ${S.queue.length ? `<button class="${btn('sm')}" data-act="upall" ${u.busy || !u.asked || !ticketOk() ? 'disabled' : ''}>${S.queue.length + 1}판 모두 이 날짜로 등록</button>` : ''}
+      <button class="${btn('primary sm')}" data-act="upsend" ${u.busy || !u.asked || !ticketOk() ? 'disabled' : ''}>${u.busy ? '등록 중…' : '등록하기'}</button>
     </div></section>`;
 }
 
 const localInput = (iso) => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+// 날짜만 다뤄요 (시각은 낮 12시로 고정). dayAgo(0) = 오늘, dayAgo(1) = 어제
+const dayOf = (iso) => localInput(iso).slice(0, 10);
+const dayAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return dayOf(d.toISOString()); };
+const noon = (day) => new Date(day + 'T12:00').toISOString();
 async function pickReplay(files) {
   const ups = [], errors = [];
   for (const file of files) {
@@ -206,6 +215,7 @@ async function sendReplay(all = false) {
   const u = S.up;
   if (!u) return;
   if (!ticketOk()) return toast('디스코드에서 /리플레이 로 올리기 링크를 받아주세요');
+  if (!u.asked) return toast('언제 한 경기인지 날짜를 골라주세요');
   u.busy = true; render();
   try {
     const players = u.sum.players.map(({ champId, ...p }) => ({ ...p, champion: champName(champId) }));
@@ -218,6 +228,7 @@ async function sendReplay(all = false) {
     S.P = Object.fromEntries(S.players.map((p) => [p.id, p]));
     S.matches = [...S.matches.filter((x) => x.id !== j.match.id), j.match];
     S.up = S.queue.shift() ?? null; compute();
+    if (S.up) { S.up.date = u.date; S.up.asked = all; } // 다음 판은 같은 날짜를 미리 넣어두되, 하나씩 올릴 때는 다시 물어봐요
     toast(S.up ? `등록했어요 · ${S.queue.length + 1}판 남았어요` : j.merged ? '승패 버튼으로 기록한 경기에 상세 기록을 채웠어요' : '경기를 등록했어요');
   } catch (e) { u.busy = false; all = false; toast(e.message === 'Failed to fetch' ? '봇 서버에 연결하지 못했어요' : e.message); }
   render();
@@ -234,7 +245,7 @@ function matchCard(m, preview = false) {
     return `<div class="team ${side} ${win ? '' : 'lose'}"><h3><span>${nm} ${win ? '승리 🎉' : '패배'}</span></h3><ul>${m.teams[side].map((e) => `
       <li>${posTag(null, e.pos)}<span class="nm">${esc(S.P[e.player]?.name ?? e.player)}</span>${e.unknown || S.P[e.player]?.guest ? '<span class="mvp">미등록</span>' : ''}${tags(e.player)}${champIcon(e.champion)}<span class="champ">${esc(e.champion ?? '')}</span>${e.k != null ? `<span class="kda num">${e.k}/${e.d}/${e.a}</span>` : ''}</li>`).join('')}</ul></div>`;
   };
-  const body = `<div class="match-head">${badge(`${r ? `${r.emoji} ${esc(r.name)}` : esc(m.ruleset)}`, 'carrot')}<span>${fmtDate(m.date)}</span>${m.duration ? `<span>· ${Math.round(m.duration / 60)}분</span>` : ''}
+  const body = `<div class="match-head">${badge(`${r ? `${r.emoji} ${esc(r.name)}` : esc(m.ruleset)}`, 'carrot')}<span>${preview && !S.up?.asked ? '날짜 미정' : fmtDate(m.date)}</span>${m.duration ? `<span>· ${Math.round(m.duration / 60)}분</span>` : ''}
       ${r && !r.pool ? badge('통계 제외') : ''}${m.source === 'local' ? badge('내 브라우저에만 저장', 'green') : ''}
       ${!preview && m.teams.blue[0]?.dmg != null ? `<span style="flex:1"></span><button class="${btn('sm')}" data-act="match" data-id="${m.id}">자세히</button>` : ''}</div>
     <div class="vs">${team('blue', '블루')}${team('red', '레드')}</div>`;
@@ -456,6 +467,7 @@ const ACT = {
   champ: (id) => { $('#sheet-content').innerHTML = champSheet(id); $('#sheet').hidden = false; return false; },
   match: (id) => { $('#sheet-content').innerHTML = matchSheet(id); $('#sheet').hidden = false; return false; },
   uprule: (id) => { S.up.rule = id; },
+  upday: (id) => { S.up.date = noon(dayAgo(+id)); S.up.asked = true; },
   upcancel: () => { S.up = S.queue.shift() ?? null; },
   upsend: () => { sendReplay(); return false; },
   upall: () => { sendReplay(true); return false; },
@@ -479,7 +491,7 @@ document.addEventListener('click', (ev) => {
 });
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'rofl' && ev.target.files.length) pickReplay([...ev.target.files]);
-  if (ev.target.id === 'update' && S.up && ev.target.value) S.up.date = new Date(ev.target.value + 'T' + localInput(S.up.date).slice(11)).toISOString(); // 날짜만 바꾸고 시각은 그대로
+  if (ev.target.id === 'update' && S.up && ev.target.value) { S.up.date = noon(ev.target.value); S.up.asked = true; render(); }
 });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') $('#sheet').hidden = true; });
 window.addEventListener('hashchange', () => { grabTicket(); $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
