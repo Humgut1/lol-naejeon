@@ -143,18 +143,17 @@
   },
   {
     "id": "p30",
-    "name": "임세준",
-    "riotId": "skgalleon#jeon",
+    "name": "권원식",
+    "riotId": "동빙고빙수도둑#민트초코",
     "discordId": "363306211740745740",
-    "tier": "다이아",
-    "main": "TOP",
+    "tier": "골드",
+    "main": "JGL",
     "sub": "MID",
     "champs": [
-      "야스오",
       "탈론",
-      "제드"
-    ],
-    "division": "III"
+      "블라디미르",
+      "요네"
+    ]
   },
   {
     "id": "p31",
