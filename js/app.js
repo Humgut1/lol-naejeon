@@ -264,6 +264,7 @@ const miniIcons = (e) => (e.spells || e.runes ? `<span class="mini4">${pic('mi',
 function entryTags(m, side, e, best = mvp(m)) {
   const t = Object.entries(best).filter(([, v]) => v === e.player).map(([k]) => `<span class="tag mvp-${k}" title="이 경기 ${MVP_KO[k]} 1등">${MVP_ICON[k]} ${MVP_KO[k]}</span>`);
   if (MULTI_KO[Math.min(5, e.multi ?? 0)]) t.push(`<span class="tag multi">${MULTI_KO[Math.min(5, e.multi)]}</span>`);
+  if (S.R[m.ruleset]?.pool !== 'sr') return t.join(''); // 연속 킬 · 렙차 · 스틸 표시는 일단 협곡 내전에만
   if (spreeName(e.spree)) t.push(`<span class="tag spree" title="죽지 않고 ${e.spree}연속 킬">${spreeName(e.spree)}</span>`);
   const gap = laneGap(m, side, e);
   if (gap >= 4) t.push(`<span class="tag lv" title="맞라인보다 ${gap}레벨 높아요">${gap}렙차</span>`);
@@ -364,13 +365,16 @@ function leaders(pool) {
 function titles(p, pool = S.pool) {
   const x = S.sp[pool][p.id], L = S.lead[pool], t = [];
   if (streakOf(x) >= 3) t.push([`🔥 ${streakOf(x)}연승 중`, 'red']);
-  if (x.penta) t.push(['🖐️ 펜타킬러', 'carrot']); else if (x.quadra) t.push(['✌️ 쿼드라킬러', 'carrot']);
-  if (spreeName(x.spree)) t.push([`🩸 ${spreeName(x.spree)}`, 'red']);
-  if (x.lvgap >= 4) t.push([`🆙 ${x.lvgap}렙차`, 'blue']);
-  if (L.tower === p.id) t.push(['🏚️ 철거왕', 'carrot']);
-  if (L.steal === p.id) t.push(['🥷 스틸왕', 'red']);
-  if (L.ward === p.id) t.push(['👁️ 와드왕', 'green']);
-  if (L.wkill === p.id) t.push(['🧹 와드 지우개', 'blue']);
+  if (x.penta) t.push(['🖐️ 펜타킬러', 'carrot']);
+  if (pool === 'sr') { // 아래 칭호는 일단 협곡 내전에만 붙여요
+    if (!x.penta && x.quadra) t.push(['✌️ 쿼드라킬러', 'carrot']);
+    if (spreeName(x.spree)) t.push([`🩸 ${spreeName(x.spree)}`, 'red']);
+    if (x.lvgap >= 4) t.push([`🆙 ${x.lvgap}렙차`, 'blue']);
+    if (L.tower === p.id) t.push(['🏚️ 철거왕', 'carrot']);
+    if (L.steal === p.id) t.push(['🥷 스틸왕', 'red']);
+    if (L.ward === p.id) t.push(['👁️ 와드왕', 'green']);
+    if (L.wkill === p.id) t.push(['🧹 와드 지우개', 'blue']);
+  }
   if (L.dmg === p.id) t.push(['🗡️ 딜량왕', 'carrot']);
   if (L.tank === p.id) t.push(['🛡️ 든든한 방패', 'blue']);
   if (L.care === p.id) t.push(['💚 수호천사', 'green']);
@@ -443,7 +447,7 @@ function viewRank() {
     ${idle.length ? `<p class="small muted" style="margin-top:12px">아직 ${POOL_KO[pool]} 기록이 없는 선수: ${idle.map((p) => `<button class="link" data-act="player" data-id="${p.id}">${esc(p.name)}</button>`).join(', ')}</p>` : ''}</section>`;
 }
 
-// 스탯 랭킹: 항목마다 상위 5명. [이모지, 이름, 값 구하기, 보여주는 법, 적을수록 좋은지]
+// 스탯 랭킹: 항목마다 상위 5명. [이모지, 이름, 값 구하기, 보여주는 법, 적을수록 좋은지, 협곡에서만 보일지]
 const per = (a, b) => (b ? a / b : null), f1 = (v) => v.toFixed(1), int = (v) => Math.round(v).toLocaleString();
 const PING_KO = { all_in: '총공격', assist_me: '지원 요청', bait: '미끼', basic: '기본 핑', command: '일반 핑', danger: '위험', enemy_missing: '적 사라짐', enemy_vision: '적 시야', get_back: '물러나', hold: '대기', need_vision: '시야 필요', on_my_way: '가는 중', push: '압박', retreat: '후퇴', vision_cleared: '시야 제거' };
 const STATS = [
@@ -460,30 +464,31 @@ const STATS = [
   ['성장'],
   ['🌾', '분당 CS', (x) => per(x.cs, x.dur / 60), f1],
   ['💰', '분당 골드', (x) => per(x.gold, x.dur / 60), int],
-  ['🆙', '맞라인 최대 레벨 차이', (x) => x.lvgap, (v) => v + '레벨'],
+  ['🆙', '맞라인 최대 레벨 차이', (x) => x.lvgap, (v) => v + '레벨', false, true],
   ['시야 · 오브젝트'],
   ['👁️', '평균 시야 점수', (x) => per(x.vision, x.dg), f1],
-  ['🔦', '와드왕 (평균 와드 설치)', (x) => per(x.wards, x.ng), f1],
-  ['🧹', '와드 지우개 (평균 와드 제거)', (x) => per(x.wkill, x.ng), f1],
-  ['🔴', '평균 제어 와드', (x) => per(x.cwards, x.ng), f1],
-  ['🏚️', '철거왕 (평균 포탑 피해)', (x) => per(x.tdmg, x.ng), int],
-  ['🗼', '평균 포탑 파괴 관여', (x) => per(x.towers, x.ng), f1],
-  ['🥷', '스틸왕 (오브젝트 스틸)', (x) => x.steal, (v) => v + '회'],
+  ['🔦', '와드왕 (평균 와드 설치)', (x) => per(x.wards, x.ng), f1, false, true],
+  ['🧹', '와드 지우개 (평균 와드 제거)', (x) => per(x.wkill, x.ng), f1, false, true],
+  ['🔴', '평균 제어 와드', (x) => per(x.cwards, x.ng), f1, false, true],
+  ['🏚️', '철거왕 (평균 포탑 피해)', (x) => per(x.tdmg, x.ng), int, false, true],
+  ['🗼', '평균 포탑 파괴 관여', (x) => per(x.towers, x.ng), f1, false, true],
+  ['🥷', '스틸왕 (오브젝트 스틸)', (x) => x.steal, (v) => v + '회', false, true],
   ['연속 킬'],
-  ['2️⃣', '더블킬', (x) => x.dbl, (v) => v + '회'],
-  ['3️⃣', '트리플킬', (x) => x.tri, (v) => v + '회'],
-  ['4️⃣', '쿼드라킬', (x) => x.quadra, (v) => v + '회'],
-  ['🖐️', '펜타킬', (x) => x.penta, (v) => v + '회'],
-  ['💀', '죽지 않고 최다 연속 킬', (x) => x.spree, (v) => `${v}킬${spreeName(v) ? ` · ${spreeName(v)}` : ''}`],
+  ['2️⃣', '더블킬', (x) => x.dbl, (v) => v + '회', false, true],
+  ['3️⃣', '트리플킬', (x) => x.tri, (v) => v + '회', false, true],
+  ['4️⃣', '쿼드라킬', (x) => x.quadra, (v) => v + '회', false, true],
+  ['🖐️', '펜타킬', (x) => x.penta, (v) => v + '회', false, true],
+  ['💀', '죽지 않고 최다 연속 킬', (x) => x.spree, (v) => `${v}킬${spreeName(v) ? ` · ${spreeName(v)}` : ''}`, false, true],
 ];
 function viewStats(pool) {
   const st = S.sp[pool], act = S.players.filter((p) => st[p.id].g >= S.minG);
   // 핑은 파일에 들어 있는 종류만큼 자동으로 늘어나요 (한 판당 평균)
   const kinds = [...new Set(act.flatMap((p) => Object.keys(st[p.id].pings)))].sort((a, b) => (PING_KO[a] ?? a).localeCompare(PING_KO[b] ?? b));
-  const pingStats = kinds.length ? [['핑 (한 판당 평균)'], ['📣', '전체 핑', (x) => per(x.pingAll, x.png), f1], ...kinds.map((k) => ['📍', PING_KO[k] ?? k, (x) => per(x.pings[k] ?? 0, x.png), f1])] : [];
+  const pingStats = kinds.length && pool === 'sr' ? [['핑 (한 판당 평균)'], ['📣', '전체 핑', (x) => per(x.pingAll, x.png), f1], ...kinds.map((k) => ['📍', PING_KO[k] ?? k, (x) => per(x.pings[k] ?? 0, x.png), f1])] : [];
   let group = '', any = false;
-  const cards = [...STATS, ...pingStats].map(([emoji, title, get, fmt, asc]) => {
+  const cards = [...STATS, ...pingStats].map(([emoji, title, get, fmt, asc, srOnly]) => {
     if (!get) { group = emoji; return ''; }
+    if (srOnly && pool !== 'sr') return '';
     const list = act.map((p) => ({ p, v: get(st[p.id]) })).filter((r) => r.v != null && Number.isFinite(r.v) && (asc || r.v > 0)).sort((a, b) => (asc ? a.v - b.v : b.v - a.v));
     if (!list.length) return '';
     const max = Math.max(...list.map((r) => r.v), 1e-9), head = group ? `<h3 class="day grp">${group}</h3>` : '';
@@ -492,7 +497,7 @@ function viewStats(pool) {
         <span class="no">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span>${avatar(r.p, 30)}<span class="sn"><b>${esc(r.p.name)}</b><span class="mbar gray"><i style="width:${Math.round((r.v / max) * 100)}%"></i></span></span>
         <span class="sv num"><b>${fmt(r.v)}</b><small>${st[r.p.id].g}판</small></span></button>`).join('')}</section>`;
   }).join('');
-  const waiting = act.some((p) => st[p.id].dg) && !act.some((p) => st[p.id].ng);
+  const waiting = pool === 'sr' && act.some((p) => st[p.id].dg) && !act.some((p) => st[p.id].ng);
   return `<div class="row between"><p class="small muted">${POOL_KO[pool]} 내전 기록으로 계산해요. 리플레이로 올린 경기만 딜량 · CS 같은 수치가 있어요.</p>
       <div class="chips">${[[1, '전체'], [3, '3판 이상'], [5, '5판 이상']].map(([n, l]) => chip(S.minG === n, 'ming', n, l)).join('')}</div></div>
     ${any ? `<div class="stats">${cards}</div>` : '<p class="empty">조건에 맞는 기록이 없어요</p>'}
