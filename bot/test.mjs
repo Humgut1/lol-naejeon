@@ -327,6 +327,10 @@ assert.match(r.data.content, /🥇/);
   t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', all: true } });
   assert.equal(t.bal, me.bal + 10000 + 5290); assert.deepEqual(t.holdings, {});
 
+  // 대시보드용 합계: 2주를 5290에 사서 1주 5290 + 1주 5290 에 팔았으니 투자 이익 5290
+  pub = await J('/gspi/state');
+  assert.deepEqual([pub.sums[meP.id].trade, pub.sums[meP.id].admin, pub.sums[meP.id].n, pub.sums[meP.id].earn], [5290, 10000, 3, me.bal]);
+
   // 관리자: 지급 · 설정 변경(전체 다시 계산) · 원장
   assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'adjust', pid: meP.id, amount: 500, memo: '이벤트' } })).bal, t.bal + 500);
   const cfg = await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: 2000, open: 1 } } });

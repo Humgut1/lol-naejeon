@@ -3,7 +3,7 @@ import { TICKERS, BP_KO, bpConfig } from './core.js';
 
 const SKEY = 'naejeon.session'; // 디스코드 로그인 표식 (이 브라우저에 30일 동안 남아요)
 const SHARE = 1e6;
-const G = { state: null, me: null, token: localStorage.getItem(SKEY) ?? '', at: 0, range: 'w', err: '', trade: null, ledger: null, busy: false };
+const G = { state: null, me: null, token: localStorage.getItem(SKEY) ?? '', at: 0, range: 'w', sort: 'total', err: '', trade: null, ledger: null, busy: false };
 let C; // app.js 가 넘겨주는 도구들 { S, $, esc, toast, render, btn, chip, badge, BOT }
 
 const n = (v) => Math.round(v).toLocaleString();
@@ -58,11 +58,25 @@ function priceAt(id, from) {
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 function change(id, from = dayStart()) { const base = priceAt(id, from), now = price(id); return { diff: now - base, pct: base ? ((now - base) / base) * 100 : 0 }; }
 const chg = (c) => `<span class="num gchg ${tone(c.diff)}">${sign(c.diff)} (${c.pct >= 0 ? '+' : ''}${c.pct.toFixed(1)}%)</span>`;
-function assets() { // 사람별 총 자산 = BP + 가진 주식의 지금 가치
-  const out = {};
-  for (const [pid, b] of Object.entries(G.state?.balances ?? {})) out[pid] = { bp: b, stock: 0 };
-  for (const [pid, id, s] of G.state?.holdings ?? []) (out[pid] ??= { bp: 0, stock: 0 }).stock += Math.floor((s * price(id)) / SHARE);
-  return Object.entries(out).map(([pid, a]) => ({ pid, ...a, total: a.bp + a.stock })).sort((a, b) => b.total - a.total);
+// 사람별 현황: 내전으로 번 BP(earn), 투자 손익(pnl = 판 돈 − 산 돈 + 가진 주식의 지금 가치), 총 자산(total)
+function assets() {
+  const out = {}, row = (pid) => (out[pid] ??= { pid, bp: 0, stock: 0, earn: 0, pnl: 0, admin: 0, n: 0 });
+  for (const [pid, b] of Object.entries(G.state?.balances ?? {})) row(pid).bp = b;
+  for (const [pid, id, s] of G.state?.holdings ?? []) row(pid).stock += Math.floor((s * price(id)) / SHARE);
+  for (const [pid, x] of Object.entries(G.state?.sums ?? {})) Object.assign(row(pid), { earn: x.earn, pnl: x.trade, admin: x.admin, n: x.n });
+  return Object.values(out).map((a) => ({ ...a, pnl: a.pnl + a.stock, total: a.bp + a.stock }));
+}
+// 건스피 투자로 가장 많이 번 사람 (이익이 난 사람 중 1등). 칭호 "건스피 큰손"을 받아요.
+export function topInvestor() { const a = assets().filter((x) => x.pnl > 0 && C.S.P[x.pid]).sort((x, y) => y.pnl - x.pnl)[0]; return a?.pid ?? null; }
+const DASH = { total: '총 자산', pnl: '투자 손익', earn: '내전으로 번 BP' };
+function dashboard() {
+  const rows = assets().filter((a) => C.S.P[a.pid]).sort((a, b) => b[G.sort] - a[G.sort] || b.total - a.total), top = topInvestor();
+  return `<section class="card"><div class="row between"><h2>포인트 대시보드</h2><div class="chips">${Object.entries(DASH).map(([k, label]) => C.chip(G.sort === k, 'gsort', k, label + '순')).join('')}</div></div>
+    <p class="sub">누가 내전으로 얼마를 벌고, 건스피 투자로 얼마를 벌거나 잃었는지. 투자 손익 1등은 <b>📈 건스피 큰손</b> 칭호를 받아요.</p>
+    ${rows.length ? `<div class="dash"><div class="drow dh"><span>#</span><span>이름</span><span>내전으로 번 BP</span><span>투자 손익</span><span>총 자산</span></div>
+      ${rows.map((a, i) => `<div class="drow"><span class="num muted">${i + 1}</span><span class="dn"><button class="pname" data-act="player" data-id="${a.pid}">${C.esc(pname(a.pid))}</button>${a.pid === top ? '<span class="tag bp">📈 큰손</span>' : ''}${a.n ? `<small class="num">거래 ${a.n}번${a.stock ? ` · 주식 ${n(a.stock)}` : ''}</small>` : ''}</span>
+        <span class="num">${n(a.earn)}${a.admin ? `<small class="num">관리자 ${sign(a.admin)}</small>` : ''}</span><b class="num ${tone(a.pnl)}">${a.n || a.pnl ? sign(a.pnl) : '-'}</b><b class="num">${n(a.total)}</b></div>`).join('')}</div>` : '<p class="empty">아직 포인트가 없어요</p>'}
+  </section>`;
 }
 
 // 청산까지 남은 솔랭 점수: 가격 = 기준 가격 + 레버리지 × (점수 − 기준 점수) 가 0 이 되는 지점
@@ -131,21 +145,17 @@ function ledgerRow(r, who = false) {
 }
 
 function viewHome() {
-  const cfg = bpConfig(G.state.config), rich = assets().filter((a) => C.S.P[a.pid]).slice(0, 10), st = G.state.status;
+  const cfg = bpConfig(G.state.config), st = G.state.status;
   return `${isOpen() ? '' : `<section class="card gopen"><b>🔔 ${openText()} 개장</b><span>그때부터 24시간 언제든 사고팔 수 있어요. 지금은 구경만 돼요.</span></section>`}${myCard()}
   <section class="card"><div class="row between"><h2>건스피</h2><span class="small muted">${st ? `${when(st.ts)} 확인${st.ok ? '' : ' · 가격을 받아오지 못했어요'}` : ''}</span></div>
     <p class="sub">솔로 랭크 점수(아이언 IV 0LP = 0, 한 단계 100, 한 티어 400)가 움직이면 가격은 그 ${bpConfig(G.state.config).lev}배로 움직여요. 가격이 0이 되면 청산돼서 모두의 주식이 사라져요. 거래는 ${bpConfig(G.state.config).minSh}주부터, 1주 단위로 해요.</p>
     <div class="glist">${TICKERS.map((t) => { const p = G.state.prices[t.id];
       return `<a class="grow" href="#/gspi/${t.id}">${logo(t)}<span class="gname"><b>${t.name}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) : '-'}</b>${p ? chg(change(t.id)) : '<small>가격 없음</small>'}</span></a>`; }).join('')}</div>
   </section>
-  <div class="gcols">
-    <section class="card"><h2>부자 순위</h2><p class="sub">BP와 주식을 합친 총 자산</p>
-      ${rich.length ? rich.map((a, i) => `<div class="lrow"><span class="lw rk num">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span><span class="lt"><button class="pname" data-act="player" data-id="${a.pid}">${C.esc(pname(a.pid))}</button>${a.stock ? `<small class="num">주식 ${n(a.stock)}</small>` : ''}</span><b class="num">${n(a.total)}</b></div>`).join('') : '<p class="empty">아직 포인트가 없어요</p>'}
-    </section>
+  ${dashboard()}
     <section class="card"><h2>최근 거래</h2><p class="sub">누가 무엇을 사고팔았는지</p>
       ${G.state.trades.length ? G.state.trades.slice(0, 10).map((r) => ledgerRow(r, true)).join('') : '<p class="empty">아직 거래가 없어요</p>'}
     </section>
-  </div>
   <section class="card"><h2>BP 얻는 법</h2><p class="sub">BOOMSPERS POINT — 내전에 참가하면 자동으로 쌓여요. 전적 화면에서 경기마다 받은 포인트를 볼 수 있어요.</p>
     <div class="grules">${Object.entries(BP_KO).filter(([k]) => cfg[k]).map(([k, label]) => `<span><em>${label}</em><b class="num">+${n(cfg[k])}</b></span>`).join('')}</div>
     <p class="small muted" style="margin-top:10px">경기 종류별 배수: 협곡 ×${cfg.mult.sr} · 칼바람 ×${cfg.mult.aram} · 통계 제외 룰 ×${cfg.mult.none}${cfg.fee ? ` · 거래 수수료 ${(cfg.fee * 100).toFixed(1)}%` : ''}</p>
@@ -263,6 +273,7 @@ const val = (id) => C.$('#' + id).value;
 
 export const ACT = {
   grange: (id) => { G.range = id; },
+  gsort: (id) => { G.sort = id; },
   glogout: () => { G.token = ''; G.me = null; localStorage.removeItem(SKEY); },
   gbuy: (id) => openTrade(id, 'buy'),
   gsell: (id) => openTrade(id, 'sell'),

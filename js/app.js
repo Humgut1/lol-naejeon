@@ -364,6 +364,7 @@ function leaders(pool) {
 // 칭호: 기록에 따라 자동으로 붙는 별명
 function titles(p, pool = S.pool) {
   const x = S.sp[pool][p.id], L = S.lead[pool], t = [];
+  if (GS.topInvestor() === p.id) t.push(['📈 건스피 큰손', 'red']); // 건스피 투자 손익 1등
   if (streakOf(x) >= 3) t.push([`🔥 ${streakOf(x)}연승 중`, 'red']);
   if (x.penta) t.push(['🖐️ 펜타킬러', 'carrot']);
   if (pool === 'sr') { // 아래 칭호는 일단 협곡 내전에만 붙여요

@@ -100,6 +100,8 @@ export class Bank {
       holdings: this.all('SELECT pid, ticker, SUM(shares) AS s FROM ledger WHERE ticker IS NOT NULL GROUP BY pid, ticker HAVING s > 0').map((r) => [r.pid, r.ticker, r.s]),
       trades: this.all("SELECT ts, pid, kind, amount, ticker, shares, price FROM ledger WHERE kind IN ('buy', 'sell', 'liq') ORDER BY id DESC LIMIT 30"),
       earn: this.all("SELECT ref, pid, amount, memo FROM ledger WHERE kind = 'earn'").map((r) => [r.ref, r.pid, r.amount, r.memo]),
+      // 사람별로 어디서 얼마가 생겼는지: 내전(earn) · 거래(trade = 판 돈 − 산 돈) · 관리자(admin) · 거래 횟수(n)
+      sums: Object.fromEntries(this.all("SELECT pid, SUM(CASE WHEN kind = 'earn' THEN amount ELSE 0 END) AS earn, SUM(CASE WHEN kind IN ('buy', 'sell', 'liq') THEN amount ELSE 0 END) AS trade, SUM(CASE WHEN kind = 'admin' THEN amount ELSE 0 END) AS admin, SUM(CASE WHEN kind IN ('buy', 'sell') THEN 1 ELSE 0 END) AS n FROM ledger GROUP BY pid").map((r) => [r.pid, { earn: r.earn, trade: r.trade, admin: r.admin, n: r.n }])),
       status: this.kv('status'),
       bases: Object.fromEntries(Object.keys(prices).map((t) => [t, { ...(this.kv('base:' + t) ?? {}), now: this.kv('score:' + t) }])),
     };
