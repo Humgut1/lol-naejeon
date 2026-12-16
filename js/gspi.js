@@ -30,7 +30,7 @@ export async function load(force = false) {
     const [state, me] = await Promise.all([call('/gspi/state'), G.token ? call('/gspi/me').catch(() => null) : null]);
     G.state = state; G.me = me; G.err = '';
     G.earn = {}; for (const [ref, pid, amount, memo] of state.earn) G.earn[ref + '|' + pid] = { amount, memo };
-  } catch (e) { G.err = e.message; }
+  } catch (e) { G.err = e.message; G.at = 0; } // 실패했으면 다음에 바로 다시 시도해요
   C.render();
 }
 export function init(ctx) { C = ctx; grabSession(); load(); setInterval(() => { if (location.hash.startsWith('#/gspi') && !document.hidden) load(); }, 60000); }
