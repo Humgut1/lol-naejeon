@@ -96,10 +96,13 @@
   },
   {
     "id": "p21",
-    "name": "눈썹털리우스",
-    "riotId": "눈썹털리우스#선대f학점",
-    "guest": true,
-    "rpuuid": "a8d5172d-d7ad-5224-a5bb-759c750b332a"
+    "name": "박수성",
+    "riotId": "눈썹털리우스#선대 f학점",
+    "rpuuid": "a8d5172d-d7ad-5224-a5bb-759c750b332a",
+    "discordId": "579647285848440842",
+    "tier": "골드",
+    "main": "TOP",
+    "sub": "JGL"
   },
   {
     "id": "p22",
