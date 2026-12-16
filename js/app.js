@@ -558,6 +558,15 @@ function viewPlayer(id) {
   const champs = Object.entries(x.champ).sort((a, b) => b[1].g - a[1].g || b[1].w - a[1].w).slice(0, 5);
   const posList = Object.entries(x.pos).sort((a, b) => b[1].g - a[1].g);
   const duo = Object.entries(x.duo).filter(([q, v]) => v.g >= 2 && v.w / v.g >= 0.5 && S.P[q]).sort((a, b) => b[1].w / b[1].g - a[1].w / a[1].g || b[1].g - a[1].g).slice(0, 4);
+  // 맞라인 상대 전적: 같은 라인에서 마주친 사람별로 내가 이긴 판 / 만난 판
+  const vsMap = {};
+  for (const { m, e, side, win } of mine) {
+    if (S.R[m.ruleset]?.pool !== pool || !e.pos) continue;
+    const o = m.teams[side === 'blue' ? 'red' : 'blue'].find((t) => t.pos === e.pos && S.P[t.player]);
+    if (!o) continue;
+    const v = (vsMap[e.pos + '|' + o.player] ??= { g: 0, w: 0 }); v.g++; if (win) v.w++;
+  }
+  const vs = Object.entries(vsMap).sort((a, b) => b[1].g - a[1].g || b[1].w - a[1].w).slice(0, 8);
   const wrRow = (label, v, act = '') => `<div class="statrow" ${act}><span class="sl">${label}</span><span class="wrbar"><i style="width:${pct(v.w, v.g)}%"></i></span><span class="num small"><b>${pct(v.w, v.g)}%</b> · ${v.g}판</span></div>`;
   const kpi = (b, label) => `<div class="kpi"><b>${b}</b><span>${label}</span></div>`;
   const records = [x.dbl && `더블킬 ${x.dbl}`, x.tri && `트리플킬 ${x.tri}`, x.quadra && `쿼드라킬 ${x.quadra}`, x.penta && `펜타킬 ${x.penta}`, x.spree >= 3 && `최다 연속 ${x.spree}킬`, x.steal && `스틸 ${x.steal}`].filter(Boolean);
@@ -596,6 +605,7 @@ function viewPlayer(id) {
       ${champs.length ? `<div><h3>자주 한 챔피언</h3>${champs.map(([c, v]) => wrRow(`${champIcon(c)}${esc(c)}`, v)).join('')}</div>` : ''}
       ${posList.length ? `<div><h3>포지션별</h3>${posList.map(([k, v]) => wrRow(POS_KO[k], v)).join('')}</div>` : ''}
       ${duo.length ? `<div><h3>같은 팀일 때 잘 맞는 사람</h3>${duo.map(([q, v]) => wrRow(esc(S.P[q].name), v)).join('')}</div>` : ''}
+      ${vs.length ? `<div><h3>맞라인 상대 전적</h3>${vs.map(([k, v]) => { const [pos, q] = k.split('|'); return wrRow(`<small class="muted">${POS_KO[pos]}</small> vs ${esc(S.P[q].name)}`, v, `data-act="player" data-id="${q}" style="cursor:pointer"`); }).join('')}</div>` : ''}
     </div>` : `<p class="empty">아직 ${POOL_KO[pool]} 경기 기록이 없어요</p>`}
   </section>
   <h3 class="day">최근 경기 <span>${mine.length}판 · 모든 룰</span></h3>
