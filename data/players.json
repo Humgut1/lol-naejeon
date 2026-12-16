@@ -99,10 +99,19 @@
   },
   {
     "id": "p24",
-    "name": "헤실헤실 메르헨",
+    "name": "김광훈",
     "riotId": "헤실헤실 메르헨#KR1",
-    "guest": true,
-    "rpuuid": "2b815bd1-91fc-557b-9a5a-6154e7ae0c9f"
+    "rpuuid": "2b815bd1-91fc-557b-9a5a-6154e7ae0c9f",
+    "discordId": "209398315580653568",
+    "tier": "에메랄드",
+    "main": "MID",
+    "sub": "TOP",
+    "champs": [
+      "블라디미르",
+      "조이",
+      "갈리오"
+    ],
+    "division": "IV"
   },
   {
     "id": "p25",
