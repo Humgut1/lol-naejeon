@@ -2,6 +2,7 @@
 import { POS, POS_KO, MVP_KO, tierLabel, computeStats, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
 import { readRofl } from './rofl.js';
 import * as GS from './gspi.js';
+import { view as viewGuide } from './guide.js';
 const BOT = 'https://lol-naejeon-bot.jd-compare.workers.dev'; // 리플레이 결과를 받아 기록하는 봇 서버
 const KEY = 'naejeon.ticket'; // 디스코드 /리플레이 로 받은 올리기 링크의 표식
 const POOL_KO = { sr: '협곡', aram: '칼바람' };
@@ -597,7 +598,7 @@ function viewRules() {
 }
 
 /* ---------- 라우팅 · 이벤트 ---------- */
-const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), admin: () => GS.viewAdmin() };
+const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), admin: () => GS.viewAdmin(), guide: () => viewGuide({ esc, btn, state: GS.publicState() }) };
 const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? 'matches' : t.startsWith('gspi/') || t === 'admin' ? 'gspi' : VIEWS[t] ? t : 'team'; };
 const pageId = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? decodeURIComponent(t.slice(2)) : null; };
 function render() {
@@ -635,6 +636,7 @@ const ACT = {
   upcancel: () => { S.up = S.queue.shift() ?? null; },
   upsend: () => { sendReplay(); return false; },
   upall: () => { sendReplay(true); return false; },
+  gdjump: (id) => { document.getElementById('gd-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return false; },
   player: (id) => { $('#sheet').hidden = true; location.hash = '#/p/' + encodeURIComponent(id); return false; },
   pfold: (id) => { S.pOpen.has(id) ? S.pOpen.delete(id) : S.pOpen.add(id); },
   export: () => {

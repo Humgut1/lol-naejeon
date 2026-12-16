@@ -46,6 +46,7 @@ export function grabSession() {
 /* ---------- 전적 화면에 붙는 "+N BP" ---------- */
 export const bpOf = (mid, pid) => G.earn?.[mid + '|' + pid] ?? null;
 export const bpTag = (mid, pid) => { const b = bpOf(mid, pid); return b ? `<span class="tag bp" title="${C.esc(b.memo ?? '')}">+${n(b.amount)} BP</span>` : ''; };
+export const publicState = () => G.state;
 export const balanceOf = (pid) => G.state?.balances[pid] ?? null;
 
 /* ---------- 계산 ---------- */

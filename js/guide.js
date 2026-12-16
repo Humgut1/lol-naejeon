@@ -1,0 +1,84 @@
+// 사용 설명서 화면 (#/guide). 포인트 숫자와 건스피 가격은 지금 실제 값을 보여줘요.
+import { TICKERS, BP_KO, bpConfig } from './core.js';
+
+const SECTIONS = [['start', '🚀 시작하기'], ['play', '⚔️ 내전 하기'], ['replay', '🎬 리플레이'], ['stats', '📒 전적 · 통계'], ['bp', '💰 BP'], ['gspi', '📈 건스피']];
+const cmd = (name, desc) => `<div class="gd-cmd"><code>${name}</code><span>${desc}</span></div>`;
+const shot = (file, alt) => `<figure class="gd-shot"><img src="img/guide/${file}.png" alt="${alt}" loading="lazy"><figcaption>${alt}</figcaption></figure>`;
+const step = (n, title, body) => `<li><b class="gd-n">${n}</b><div><h3>${title}</h3>${body}</div></li>`;
+
+// C = app.js 가 넘겨주는 도구 { esc, btn, state } (state = 건스피 서버에서 받은 지금 값, 없을 수 있음)
+export function view(C) {
+  const cfg = bpConfig(C.state?.config), n = (v) => Math.round(v).toLocaleString();
+  const open = cfg.open > Date.now() ? (() => { const d = new Date(cfg.open + 9 * 3600e3); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${d.getUTCHours()}시 개장`; })() : '지금 거래 중';
+  return `<section class="card gd-hero">
+    <h1>🥕 내전 도우미 사용 설명서</h1>
+    <p>팀 짜기부터 전적 · 통계, 그리고 BP로 하는 모의 투자 <b>건스피</b>까지. 처음이면 위에서부터 차례로 따라 하면 돼요.</p>
+    <div class="chips">${SECTIONS.map(([id, label]) => `<button class="gd-jump" data-act="gdjump" data-id="${id}">${label}</button>`).join('')}</div>
+  </section>
+
+  <section class="card gd" id="gd-start"><h2>🚀 1. 시작하기 — 선수 등록</h2>
+    <p class="sub">디스코드 서버에서 명령어 한 번이면 끝나요.</p>
+    ${cmd('/등록', '주 포지션 · 부 포지션을 고르고, 롤닉네임을 넣어요')}
+    <ul class="gd-list">
+      <li><b>롤닉네임</b>에 <code>이름#태그</code> 를 넣으면 티어와 주 챔피언을 자동으로 불러와요.</li>
+      <li>부캐가 있으면 <b>부캐1 · 부캐2</b> 에 넣어요. 그 계정으로 한 내전도 내 기록이 돼요.</li>
+      <li>정보를 바꾸고 싶으면 <code>/등록</code> 을 다시 치면 돼요.</li>
+    </ul>
+  </section>
+
+  <section class="card gd" id="gd-play"><h2>⚔️ 2. 내전 하기</h2>
+    <p class="sub">모으고 → 팀 짜고 → 이긴 팀 버튼 누르기.</p>
+    <ol class="gd-steps">
+      ${step(1, '사람 모으기', `${cmd('/모집', '참가 버튼으로 선착순 10명, 나머지는 대기 명단')}<p>자리가 나면 대기 1번이 자동으로 올라오고 알림이 가요.</p>`)}
+      ${step(2, '팀 짜기', `<p>모집 글의 <b>팀 짜기</b> 버튼을 누르거나, 모집 없이 바로 ${'<code>/내전</code>'} 으로 참가자를 골라요. 티어와 포지션으로 가장 비슷하게 나눠 주고, 마음에 안 들면 <b>다시 짜기</b>.</p>`)}
+      ${step(3, '결과 기록', '<p>경기가 끝나면 <b>블루 승 / 레드 승</b> 버튼을 눌러요. 잘못 눌렀으면 <b>기록 취소</b>.</p>')}
+    </ol>
+    ${shot('team', '사이트의 팀 짜기 화면 — 디스코드 없이도 팀을 나눠볼 수 있어요')}
+    <a class="${C.btn()}" href="#/team">팀 짜기 해보기</a> <a class="${C.btn()}" href="#/rules">룰 보기</a>
+  </section>
+
+  <section class="card gd" id="gd-replay"><h2>🎬 3. 리플레이 올리기</h2>
+    <p class="sub">KDA · 딜량 · 아이템 같은 상세 기록은 리플레이 파일로 채워요.</p>
+    <ol class="gd-steps">
+      ${step(1, '링크 받기', cmd('/리플레이', '나에게만 보이는 올리기 버튼이 나와요 (12시간 동안 사용)'))}
+      ${step(2, '파일 고르기', '<p>사이트가 열리면 <code>.rofl</code> 파일을 골라요. 보통 <code>문서\\League of Legends\\Replays</code> 폴더에 있어요. 여러 판을 한 번에 골라도 돼요.</p>')}
+      ${step(3, '날짜 고르고 등록', '<p><b>언제 한 경기인지</b>(오늘 · 어제 · 다른 날)를 고르면 등록 버튼이 켜져요.</p>')}
+    </ol>
+    <p class="gd-note">파일 자체는 어디에도 올라가지 않고 결과표만 읽어요. 파일 이름(<code>KR-숫자.rofl</code>)은 바꾸지 마세요.</p>
+    ${shot('matches', '리플레이를 올리면 이렇게 팀별 표로 보여요')}
+  </section>
+
+  <section class="card gd" id="gd-stats"><h2>📒 4. 전적 · 통계 보기</h2>
+    <div class="gd-grid">
+      <div><h3>전적</h3><p>날짜별 경기 표. 검색창에 이름이나 롤닉네임을 치면 개인 전적으로 가요.</p></div>
+      <div><h3>개인 전적</h3><p>승률 · KDA · 자주 한 챔피언 · 잘 맞는 사람, 그리고 내 <b>칭호</b>(펜타킬러 · 철거왕 · 스틸왕 · 와드왕 …).</p></div>
+      <div><h3>통계</h3><p>명예의 전당, 스탯 랭킹(딜량 · 시야 · 핑 …), 챔피언별 승률. 협곡과 칼바람은 따로 계산해요.</p></div>
+      <div><h3>디스코드에서</h3>${cmd('/랭킹', '승수 상위 10명')}</div>
+    </div>
+    ${shot('player', '개인 전적 화면')}
+    <a class="${C.btn()}" href="#/matches">전적 보기</a> <a class="${C.btn()}" href="#/rank">통계 보기</a>
+  </section>
+
+  <section class="card gd" id="gd-bp"><h2>💰 5. BP — BOOMSPERS POINT</h2>
+    <p class="sub">내전에 참가하면 자동으로 쌓이는 포인트예요. 전적 화면에서 경기마다 받은 BP가 보여요.</p>
+    <div class="grules">${Object.entries(BP_KO).filter(([k]) => cfg[k]).map(([k, label]) => `<span><em>${label}</em><b class="num">+${n(cfg[k])}</b></span>`).join('')}</div>
+    <p class="gd-note">경기 종류별 배수: 협곡 ×${cfg.mult.sr} · 칼바람 ×${cfg.mult.aram} · 통계 제외 룰 ×${cfg.mult.none}. 위 숫자는 지금 적용 중인 값이에요.</p>
+    ${shot('dashboard', '포인트 대시보드 — 누가 내전으로 얼마를 벌고 투자로 얼마를 벌었는지')}
+  </section>
+
+  <section class="card gd" id="gd-gspi"><h2>📈 6. 건스피 — BP로 하는 모의 투자</h2>
+    <p class="sub">두 사람의 솔로 랭크가 곧 주가예요. ${open}.</p>
+    <div class="glist">${TICKERS.map((t) => { const p = C.state?.prices?.[t.id];
+      return `<a class="grow" href="#/gspi/${t.id}"><span class="glogo ${t.id}">${t.id.slice(-1)}</span><span class="gname"><b>${t.name}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) + ' BP' : '-'}</b><small>지금 가격</small></span></a>`; }).join('')}</div>
+    <ol class="gd-steps">
+      ${step(1, '로그인', '<p>건스피 탭에서 <b>디스코드로 로그인</b>. 한 번 하면 그 브라우저에서 30일 동안 유지돼요.</p>')}
+      ${step(2, '사고팔기', `<p>종목을 눌러 <b>사기 / 팔기</b>. 최소 ${cfg.minSh}주, 1주 단위로 24시간 언제든 거래해요.</p>`)}
+      ${step(3, `가격은 ${cfg.lev}배로 움직여요`, `<p>솔랭 점수가 오르내리면 가격은 그 <b>${cfg.lev}배</b>로 움직여요. 한 판 이기면 +${n(20 * cfg.lev)} BP쯤, 지면 -${n(20 * cfg.lev)} BP쯤. 가격은 10분마다 새로 확인해요.</p>`)}
+    </ol>
+    <div class="gd-warn"><b>💥 청산 주의</b><span>가격이 0이 되면 그 종목을 가진 모두의 주식이 <b>사라져요</b>. 종목 화면에 "솔랭 점수가 몇 점 더 떨어지면 청산"이 항상 나와요.</span></div>
+    <div class="gd-warn good"><b>📈 건스피 큰손</b><span>투자로 가장 많이 번 사람은 개인 전적에 <b>건스피 큰손</b> 칭호가 붙어요. 1등이 바뀌면 칭호도 넘어가요.</span></div>
+    ${shot('chart', '종목 화면 예시 (그래프는 예시 기록이에요)')}
+    <p class="gd-note">BP는 재미로 하는 가상의 포인트이고 실제 돈과는 아무 관계가 없어요.</p>
+    <a class="${C.btn('primary')}" href="#/gspi">건스피 가보기</a>
+  </section>`;
+}

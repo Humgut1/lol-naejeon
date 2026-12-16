@@ -369,13 +369,9 @@ assert.match(r.data.content, /🥇/);
   r = await send({ type: 2, data: { name: '관리자' }, member: { user: { id: '1001' } } });
   const link = r.data.components[0].components[0].url; assert.match(link, /#\/admin\?s=1001\./);
   assert.equal((await J('/gspi/me', { token: link.split('?s=')[1] })).admin, true);
-  // /설명서: 관리자가 치면 그 채널에 글 여러 개를 차례로 올려요 (디스코드 글자 수 제한 2000자 안)
+  // /설명서: 사이트의 설명서 페이지 링크를 올려요
   globalThis.fetch = realFetch;
-  r = await send({ type: 2, data: { name: '설명서' } }); assert.match(r.data.content, /관리자만/);
-  const nPatch = patches.length;
-  r = await send({ type: 2, data: { name: '설명서' }, member: { user: { id: '1001' } } });
-  const posted = [r.data, ...patches.slice(nPatch)];
-  assert.equal(posted.length, 5); assert.match(posted[0].content, /사용 설명서/); assert.match(posted[4].content, /청산/);
-  assert.ok(posted.every((m) => m.content.length <= 2000 && /^https:\/\/example\.test\/img\/guide\/\w+\.png$/.test(m.embeds[0].image.url)));
+  r = await send({ type: 2, data: { name: '설명서' } });
+  assert.equal(r.data.components[0].components[0].url, 'https://example.test/#/guide');
 }
 console.log('\n모든 테스트 통과');
