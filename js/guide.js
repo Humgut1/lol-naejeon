@@ -1,5 +1,5 @@
 // 사용 설명서 화면 (#/guide). 포인트 숫자와 건스피 가격은 지금 실제 값을 보여줘요.
-import { TICKERS, BP_KO, bpConfig } from './core.js';
+import { TICKERS, BP_KO, bpConfig, MMR } from './core.js';
 
 const SECTIONS = [['start', '🚀 시작하기'], ['play', '⚔️ 내전 하기'], ['replay', '🎬 리플레이'], ['stats', '📒 전적 · 통계'], ['bp', '💰 BP'], ['gspi', '📈 건스피']];
 const cmd = (name, desc) => `<div class="gd-cmd"><code>${name}</code><span>${desc}</span></div>`;
@@ -29,7 +29,7 @@ export function view(C) {
   <section class="card gd" id="gd-play"><h2>⚔️ 2. 내전 하기</h2>
     <p class="sub">모으고 → 팀 짜고 → 이긴 팀 버튼 누르기.</p>
     <ol class="gd-steps">
-      ${step(1, '사람 모으기', `${cmd('/모집', '참가 버튼으로 선착순 10명, 나머지는 대기 명단')}<p>자리가 나면 대기 1번이 자동으로 올라오고 알림이 가요.</p>`)}
+      ${step(1, '사람 모으기', `${cmd('/모집', '참가 버튼으로 선착순 10명, 나머지는 대기 명단')}<p>자리가 나면 대기 1번이 자동으로 올라오고 알림이 가요. 모집한 사람이 <b>마감</b>을 누르면 참가가 닫히고, 그 뒤에 <b>안 온 사람 빼기</b>(노쇼)를 모집한 사람만 쓸 수 있어요. <b>다시 열기</b>로 풀 수 있어요.</p>`)}
       ${step(2, '팀 짜기', `<p>모집 글의 <b>팀 짜기</b> 버튼을 누르거나, 모집 없이 바로 ${'<code>/내전</code>'} 으로 참가자를 골라요. 티어와 포지션으로 가장 비슷하게 나눠 주고, 마음에 안 들면 <b>다시 짜기</b>.</p>`)}
       ${step(3, '결과 기록', '<p>경기가 끝나면 <b>블루 승 / 레드 승</b> 버튼을 눌러요. 잘못 눌렀으면 <b>기록 취소</b>.</p>')}
     </ol>
@@ -51,10 +51,11 @@ export function view(C) {
   <section class="card gd" id="gd-stats"><h2>📒 4. 전적 · 통계 보기</h2>
     <div class="gd-grid">
       <div><h3>전적</h3><p>날짜별 경기 표. 검색창에 이름이나 롤닉네임을 치면 개인 전적으로 가요.</p></div>
-      <div><h3>개인 전적</h3><p>승률 · KDA · 자주 한 챔피언 · 잘 맞는 사람, 그리고 내 <b>칭호</b>(펜타킬러 · 철거왕 · 스틸왕 · 와드왕 …).</p></div>
+      <div><h3>개인 전적</h3><p>승률 · KDA · 자주 한 챔피언 · 잘 맞는 사람 · <b>맞라인 상대 전적</b>(같은 라인에서 만난 사람별 승률), 그리고 내 <b>칭호</b>(펜타킬러 · 철거왕 · 스틸왕 · 와드왕 …).</p></div>
       <div><h3>통계</h3><p>명예의 전당, 스탯 랭킹(딜량 · 시야 · 핑 …), 챔피언별 승률. 협곡과 칼바람은 따로 계산해요.</p></div>
       <div><h3>디스코드에서</h3>${cmd('/랭킹', '승수 상위 10명')}</div>
     </div>
+    <div class="gd-warn good"><b>🏅 라인별 레이팅</b><span>통계 탭의 <b>레이팅</b>에서 라인마다 내 점수와 등급(S+ · S · A · B · C · D)을 볼 수 있어요. ${new Date(Date.parse(MMR.since) + 9 * 3600e3).getUTCMonth() + 1}월 ${new Date(Date.parse(MMR.since) + 9 * 3600e3).getUTCDate()}일부터 한 협곡 내전만 반영하고, 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}). 이기면 오르고 지면 내려가는데, 강한 팀을 이기면 더 많이 오르고 맞라인보다 잘하면 최대 ${MMR.perf * 100}% 더 붙어요. 등급은 라인별 순위로 나누고(상위 5 · 15 · 35 · 65 · 90%), 그 라인 ${MMR.minGames}판부터 붙어요. 팀 짜기에는 쓰지 않아요.</span></div>
     ${shot('player', '개인 전적 화면')}
     <a class="${C.btn()}" href="#/matches">전적 보기</a> <a class="${C.btn()}" href="#/rank">통계 보기</a>
   </section>
@@ -76,6 +77,7 @@ export function view(C) {
       ${step(3, `가격은 ${cfg.lev}배로 움직여요`, `<p>솔랭 점수가 오르내리면 가격은 그 <b>${cfg.lev}배</b>로 움직여요. 한 판 이기면 +${n(20 * cfg.lev)} BP쯤, 지면 -${n(20 * cfg.lev)} BP쯤. 가격은 10분마다 새로 확인해요.</p>`)}
     </ol>
     <div class="gd-warn"><b>💥 청산 주의</b><span>가격이 0이 되면 그 종목을 가진 모두의 주식이 <b>사라져요</b>. 종목 화면에 "솔랭 점수가 몇 점 더 떨어지면 청산"이 항상 나와요.</span></div>
+    <div class="gd-warn good"><b>💬 종목토론방</b><span>종목 화면마다 토론방이 있어요. 읽기는 누구나, 쓰기는 로그인한 등록 선수만(200자). 그 종목을 가진 사람은 이름 옆에 <b>N주 주주</b>가 붙어요. 내 글은 내가 지울 수 있어요.</span></div>
     <div class="gd-warn good"><b>📈 건스피 큰손</b><span>투자로 가장 많이 번 사람은 개인 전적에 <b>건스피 큰손</b> 칭호가 붙어요. 1등이 바뀌면 칭호도 넘어가요.</span></div>
     ${shot('chart', '종목 화면 예시 (그래프는 예시 기록이에요)')}
     <p class="gd-note">BP는 재미로 하는 가상의 포인트이고 실제 돈과는 아무 관계가 없어요.</p>
