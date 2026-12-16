@@ -55,10 +55,18 @@
   },
   {
     "id": "p19",
-    "name": "Lucky WhaleShark",
+    "name": "서진영",
     "riotId": "Lucky WhaleShark#행고상",
-    "guest": true,
-    "rpuuid": "e4665c61-b45f-5490-8881-37bbabc497a7"
+    "rpuuid": "e4665c61-b45f-5490-8881-37bbabc497a7",
+    "discordId": "377396907913379841",
+    "tier": "그랜드마스터",
+    "main": "ADC",
+    "sub": "JGL",
+    "champs": [
+      "이즈리얼",
+      "카이사",
+      "루시안"
+    ]
   },
   {
     "id": "p20",
