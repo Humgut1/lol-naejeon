@@ -205,7 +205,8 @@ export function matchBP(m, R, cfg) {
 //  · 시작 점수 = 티어 점수 (주 포지션 그대로, 부 포지션 -50, 그 밖 -150)
 //  · 승패: 상대 팀과의 평균 점수 차이로 변동폭이 정해져요 (그 라인 첫 10판은 K 40, 이후 24)
 //  · 지표: 리플레이가 있으면 맞라인과 KDA · 딜량 · 골드 · 킬관여를 비교해 변동폭을 최대 ±20% 조절
-export const MMR = { placement: 10, kNew: 40, k: 24, sub: -50, off: -150, perf: 0.2, minGames: 3 };
+//  · since 이전 경기는 넣지 않아요. 등록한 선수는 주 · 부 포지션에 시작 점수(티어 기준)로 먼저 올라가 있어요 (사용자 결정 2026-12-16)
+export const MMR = { placement: 10, kNew: 40, k: 24, sub: -50, off: -150, perf: 0.2, minGames: 3, since: '2026-12-16T00:00:00+09:00' };
 export const GRADES = [['S+', 0.05], ['S', 0.15], ['A', 0.35], ['B', 0.65], ['C', 0.9], ['D', 1]];
 export const mmrSeed = (p, pos) => Math.round(tierScore(p) + (!p.main || p.main === pos ? 0 : p.sub === pos ? MMR.sub : MMR.off));
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
@@ -224,8 +225,9 @@ export function computeMMR(players, matches, R) {
   const P = Object.fromEntries(players.map((p) => [p.id, p]));
   const lane = Object.fromEntries(POS.map((k) => [k, {}])), delta = {};
   const get = (pid, pos) => (lane[pos][pid] ??= { r: mmrSeed(P[pid], pos), seed: mmrSeed(P[pid], pos), g: 0, w: 0 });
+  for (const p of players) if (!p.guest && p.tier) for (const pos of [p.main, p.sub]) if (POS.includes(pos)) get(p.id, pos);
   for (const m of [...matches].sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || String(a.id).localeCompare(String(b.id)))) {
-    if (R[m.ruleset]?.pool !== 'sr') continue;
+    if (R[m.ruleset]?.pool !== 'sr' || Date.parse(m.date) < Date.parse(MMR.since)) continue;
     const sides = ['blue', 'red'].map((side) => ({ side, team: m.teams[side].filter((e) => P[e.player] && POS.includes(e.pos)) }));
     if (sides.some((s) => !s.team.length)) continue; // 라인 기록이 없는 경기는 건너뛰어요
     const avg = sides.map((s) => s.team.reduce((a, e) => a + get(e.player, e.pos).r, 0) / s.team.length);
