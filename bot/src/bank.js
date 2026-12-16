@@ -111,7 +111,13 @@ export class Bank {
     const l = this.last(ticker);
     if (!l || l.price <= 0) bad('지금은 이 종목을 거래할 수 없어요 (가격 정보가 없어요)');
     const price = l.price, now = Date.now();
-    if (side === 'buy') {
+    if (side === 'buy' && shares != null) { // 몇 주 살지 정해서 사기: 값 = 주식 수 × 가격 (+ 수수료)
+      const sh = int(shares);
+      if (sh < 1) bad('1주 이상부터 살 수 있어요');
+      const cost = Math.ceil((sh * price) / SHARE), cut = Math.round(cost * fee);
+      if (this.bal(pid) < cost + cut) bad(`BP가 모자라요 (${(cost + cut).toLocaleString()} BP 필요)`);
+      this.run('INSERT INTO ledger (pid, ts, kind, amount, ticker, shares, price, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', pid, now, 'buy', -(cost + cut), ticker, sh, price, cut ? `수수료 ${cut}` : null);
+    } else if (side === 'buy') {
       const a = int(amount);
       if (a < 1) bad('1 BP 이상부터 살 수 있어요');
       if (this.bal(pid) < a) bad('BP가 모자라요');

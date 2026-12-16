@@ -1,6 +1,6 @@
 // 건스피(모의 투자)와 BP(BOOMSPERS POINT): 디스코드 로그인, 거래, 관리자, 가격 갱신.
 // 포인트와 거래 기록은 bank.js(Durable Object)에 있고, 여기서는 누가 무엇을 할 수 있는지만 따져요.
-import { TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT } from '../../js/core.js';
+import { TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT, BP_KO } from '../../js/core.js';
 
 export const hasBank = (env) => !!env.BANK;
 export async function bank(env, op, args = {}) {
@@ -87,10 +87,12 @@ async function authCallback(request, env) {
 const num = (v, min, max, int = true) => { const x = int ? Math.round(+v) : +v; if (!Number.isFinite(x) || x < min || x > max) throw new Error('숫자를 확인해 주세요'); return x; };
 function cleanConfig(c) {
   const out = { mult: {} };
-  for (const k of Object.keys(BP_DEFAULT)) if (k !== 'mult' && k !== 'fee' && k !== 'lev') out[k] = num(c?.[k] ?? BP_DEFAULT[k], 0, 100000);
+  for (const k of Object.keys(BP_KO)) out[k] = num(c?.[k] ?? BP_DEFAULT[k], 0, 100000);
   for (const k of Object.keys(BP_DEFAULT.mult)) out.mult[k] = num(c?.mult?.[k] ?? BP_DEFAULT.mult[k], 0, 10, false);
   out.fee = num(c?.fee ?? 0, 0, 0.2, false);
   out.lev = num(c?.lev ?? BP_DEFAULT.lev, 1, 20, false);
+  out.minSh = num(c?.minSh ?? BP_DEFAULT.minSh, 1, 1000);
+  out.open = num(c?.open ?? BP_DEFAULT.open, 0, 4e12);
   return out;
 }
 
@@ -120,8 +122,12 @@ export async function handleGspi(request, env, deps) {
       const p = await player();
       if (!p) return reply(403, { error: '내전 선수로 등록한 사람만 거래할 수 있어요. 디스코드에서 /등록 을 먼저 해주세요.' });
       if (!TICKERS.some((t) => t.id === body.ticker)) return reply(400, { error: '없는 종목이에요' });
-      const { fee } = await getConfig(env);
-      return reply(200, await bank(env, 'trade', { pid: p.id, ticker: body.ticker, side: body.side, amount: body.amount, shares: body.shares, all: body.all === true, fee }));
+      const { fee, minSh, open } = await getConfig(env);
+      if (Date.now() < open) return reply(403, { error: `아직 개장 전이에요. ${new Date(open + 9 * 3600e3).toISOString().slice(5, 16).replace('-', '월 ').replace('T', '일 ')} 에 열려요.` });
+      // 1주 단위로만 거래해요 (qty = 몇 주). 팔 때 all 은 가진 걸 전부.
+      const all = body.side === 'sell' && body.all === true, qty = all ? null : num(body.qty, 1, 1e6);
+      if (!all && qty < minSh) return reply(400, { error: `최소 ${minSh}주부터 거래할 수 있어요` });
+      return reply(200, await bank(env, 'trade', { pid: p.id, ticker: body.ticker, side: body.side, ...(all ? { all } : { shares: qty * 1e6 }), fee }));
     }
     if (path === '/gspi/admin') {
       if (!admin) return reply(403, { error: '관리자만 쓸 수 있어요' });
@@ -148,10 +154,10 @@ export async function handleGspi(request, env, deps) {
 // 10분마다: 가격 갱신. 처음 한 번은 지금까지의 경기 포인트를 모두 넣어요.
 export async function onCron(env, deps) {
   if (!hasBank(env)) return;
-  if (!(await bank(env, 'kvGet', { k: 'earnInit' })).v) {
+  if (!(await bank(env, 'kvGet', { k: 'earnInit2' })).v) {
     const all = await deps.loadAll(env);
     await syncEarn(env, all.matches, all.R, { all: true });
-    await bank(env, 'kvSet', { k: 'earnInit', v: Date.now() });
+    await bank(env, 'kvSet', { k: 'earnInit2', v: Date.now() });
   }
   await refreshPrices(env);
 }

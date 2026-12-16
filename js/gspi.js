@@ -132,9 +132,9 @@ function ledgerRow(r, who = false) {
 
 function viewHome() {
   const cfg = bpConfig(G.state.config), rich = assets().filter((a) => C.S.P[a.pid]).slice(0, 10), st = G.state.status;
-  return `${myCard()}
+  return `${isOpen() ? '' : `<section class="card gopen"><b>🔔 ${openText()} 개장</b><span>그때부터 24시간 언제든 사고팔 수 있어요. 지금은 구경만 돼요.</span></section>`}${myCard()}
   <section class="card"><div class="row between"><h2>건스피</h2><span class="small muted">${st ? `${when(st.ts)} 확인${st.ok ? '' : ' · 가격을 받아오지 못했어요'}` : ''}</span></div>
-    <p class="sub">솔로 랭크 점수(아이언 IV 0LP = 0, 한 단계 100, 한 티어 400)가 움직이면 가격은 그 ${bpConfig(G.state.config).lev}배로 움직여요. 가격이 0이 되면 청산돼서 모두의 주식이 사라져요.</p>
+    <p class="sub">솔로 랭크 점수(아이언 IV 0LP = 0, 한 단계 100, 한 티어 400)가 움직이면 가격은 그 ${bpConfig(G.state.config).lev}배로 움직여요. 가격이 0이 되면 청산돼서 모두의 주식이 사라져요. 거래는 ${bpConfig(G.state.config).minSh}주부터, 1주 단위로 해요.</p>
     <div class="glist">${TICKERS.map((t) => { const p = G.state.prices[t.id];
       return `<a class="grow" href="#/gspi/${t.id}">${logo(t)}<span class="gname"><b>${t.name}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) : '-'}</b>${p ? chg(change(t.id)) : '<small>가격 없음</small>'}</span></a>`; }).join('')}</div>
   </section>
@@ -168,7 +168,7 @@ function viewTicker(id) {
     ${liq(id) ? `<p class="gliq small num">레버리지 <b>${liq(id).lev}배</b> · 솔랭 점수가 <b>${n(Math.max(0, liq(id).left))}점</b> 더 떨어지면 청산 (지금 ${n(liq(id).now)}점 → ${n(liq(id).at)}점)</p>` : ''}
     <div class="chips gr">${Object.entries(RANGES).map(([k, [label]]) => C.chip(G.range === k, 'grange', k, label)).join('')}</div>
     ${G.me?.pid ? `<div class="gbtns"><button class="gbuy" data-act="gbuy" data-id="${id}" ${p?.price ? '' : 'disabled'}>사기</button><button class="gsell" data-act="gsell" data-id="${id}" ${h ? '' : 'disabled'}>팔기</button></div>
-      <p class="small muted" style="margin-top:8px">쓸 수 있는 BP <b class="num">${n(G.me.bal)}</b></p>` : `<div class="ghero" style="margin-top:14px"><span class="small muted">거래하려면 로그인해 주세요</span>${G.me ? '' : loginBtn()}</div>`}
+      <p class="small muted" style="margin-top:8px">쓸 수 있는 BP <b class="num">${n(G.me.bal)}</b>${isOpen() ? '' : ` · ${openText()} 개장`}</p>` : `<div class="ghero" style="margin-top:14px"><span class="small muted">거래하려면 로그인해 주세요</span>${G.me ? '' : loginBtn()}</div>`}
   </section>
   ${h ? `<section class="card"><h2>내 주식</h2><div class="gsplit num" style="margin-top:8px"><span>가진 수량 <b>${sh(h.sh)}주</b></span><span>지금 가치 <b>${n(val)}</b></span><span>산 금액 <b>${n(h.cost)}</b></span><span>손익 <b class="${tone(val - h.cost)}">${sign(val - h.cost)} (${h.cost ? (((val - h.cost) / h.cost) * 100).toFixed(1) : '0.0'}%)</b></span></div></section>` : ''}
   <section class="card"><h2>최근 거래</h2>${trades.length ? trades.map((r) => ledgerRow(r, true)).join('') : '<p class="empty">아직 거래가 없어요</p>'}</section>`;
@@ -179,30 +179,45 @@ export function view(sub) {
   return sub ? viewTicker(sub) : viewHome();
 }
 
-/* ---------- 사고팔기 창 ---------- */
+/* ---------- 사고팔기 창 (1주 단위) ---------- */
+const cfgNow = () => bpConfig(G.state?.config);
+const isOpen = () => Date.now() >= cfgNow().open;
+// 개장 시각은 어디서 보든 한국 시간으로 보여줘요
+const openText = () => { const d = new Date(cfgNow().open + 9 * 3600e3); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${d.getUTCHours()}시${d.getUTCMinutes() ? ` ${d.getUTCMinutes()}분` : ''}`; };
+const cost = (q, id) => { const c = Math.ceil(q * price(id)); return c + Math.round(c * cfgNow().fee); };
+function maxQty() {
+  const { id, side } = G.trade, p = price(id);
+  if (side === 'sell') return Math.floor((G.me.holdings[id]?.sh ?? 0) / SHARE);
+  let q = Math.floor(G.me.bal / (p * (1 + cfgNow().fee))); while (q > 0 && cost(q, id) > G.me.bal) q--;
+  return q;
+}
 function tradeSheet() {
-  const { id, side } = G.trade, t = tk(id), p = price(id), h = G.me.holdings[id];
-  const max = side === 'buy' ? G.me.bal : Math.floor(((h?.sh ?? 0) * p) / SHARE);
+  const { id, side } = G.trade, t = tk(id), p = price(id), h = G.me.holdings[id], max = maxQty(), min = cfgNow().minSh;
   return `<h2>${t.name} ${side === 'buy' ? '사기' : '팔기'}</h2>
-    <p class="small muted" style="margin-top:4px">지금 가격 <b class="num">${n(p)} BP</b> · ${side === 'buy' ? `쓸 수 있는 BP ${n(max)}` : `팔 수 있는 금액 ${n(max)} BP (${sh(h?.sh ?? 0)}주)`}</p>
-    <label class="gin"><input id="gamt" class="num" type="number" inputmode="numeric" min="1" max="${max}" placeholder="얼마나 ${side === 'buy' ? '살까요' : '팔까요'}?" autocomplete="off"><span>BP</span></label>
-    <div class="chips">${[[10, '10%'], [25, '25%'], [50, '50%'], [100, '전부']].map(([k, label]) => `<button class="gq" data-act="gpct" data-id="${k}">${label}</button>`).join('')}</div>
-    <p class="small muted num" id="gest" style="margin:10px 0 14px">금액을 넣으면 몇 주인지 보여드려요</p>
+    <p class="small muted" style="margin-top:4px">1주 <b class="num">${n(p)} BP</b> · ${side === 'buy' ? `쓸 수 있는 BP ${n(G.me.bal)} (최대 ${n(max)}주)` : `가진 주식 ${sh(h?.sh ?? 0)}주`}</p>
+    <label class="gin"><input id="gamt" class="num" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="몇 주 ${side === 'buy' ? '살까요' : '팔까요'}?" autocomplete="off"><span>주</span></label>
+    <div class="chips">${[1, 5, 10].map((k) => `<button class="gq" data-act="gadd" data-id="${k}">+${k}주</button>`).join('')}<button class="gq" data-act="gadd" data-id="max">${side === 'buy' ? '최대' : '전부'}</button></div>
+    <p class="small muted num" id="gest" style="margin:10px 0 14px">최소 ${min}주부터, 1주 단위로 거래해요</p>
     <button class="${side === 'buy' ? 'gbuy' : 'gsell'} wide" data-act="gsend" id="gsend">${side === 'buy' ? '사기' : '팔기'}</button>`;
 }
 function estimate() {
   const el = C.$('#gamt'), out = C.$('#gest');
   if (!el || !G.trade) return;
-  const a = Math.floor(+el.value || 0), p = price(G.trade.id);
-  out.textContent = a > 0 && p ? `약 ${sh(Math.floor((a * SHARE) / p))}주 ${G.trade.side === 'buy' ? '사요' : '팔아요'}` : '금액을 넣으면 몇 주인지 보여드려요';
+  const q = Math.floor(+el.value || 0), { id, side } = G.trade, min = cfgNow().minSh;
+  if (q < 1) out.textContent = `최소 ${min}주부터, 1주 단위로 거래해요`;
+  else if (side === 'buy') out.innerHTML = `${n(q)}주 = <b>${n(cost(q, id))} BP</b>${cost(q, id) > G.me.bal ? ' · BP가 모자라요' : ` · 사고 나면 ${n(G.me.bal - cost(q, id))} BP 남아요`}`;
+  else { const g = Math.floor(q * price(id)); out.innerHTML = `${n(q)}주 = <b>${n(g - Math.round(g * cfgNow().fee))} BP</b> 받아요`; }
 }
-function openTrade(id, side) { G.trade = { id, side, all: false }; C.$('#sheet-content').innerHTML = tradeSheet(); C.$('#sheet').hidden = false; C.$('#gamt').focus(); return false; }
+function openTrade(id, side) {
+  if (!isOpen()) { C.toast(`아직 개장 전이에요. ${openText()}에 열려요`); return false; }
+  G.trade = { id, side, all: false }; C.$('#sheet-content').innerHTML = tradeSheet(); C.$('#sheet').hidden = false; C.$('#gamt').focus(); return false;
+}
 async function sendTrade() {
-  const a = Math.floor(+C.$('#gamt').value || 0), { id, side, all } = G.trade;
-  if (a < 1) { C.toast('금액을 넣어주세요'); return; }
+  const q = Math.floor(+C.$('#gamt').value || 0), { id, side, all } = G.trade;
+  if (!(side === 'sell' && all) && q < cfgNow().minSh) { C.toast(`최소 ${cfgNow().minSh}주부터 거래할 수 있어요`); return; }
   if (G.busy) return; G.busy = true; C.$('#gsend').disabled = true;
   try {
-    const r = await call('/gspi/trade', { ticker: id, side, ...(side === 'sell' && all ? { all: true } : { amount: a }) });
+    const r = await call('/gspi/trade', { ticker: id, side, ...(side === 'sell' && all ? { all: true } : { qty: q }) });
     Object.assign(G.me, { bal: r.bal, holdings: r.holdings, ledger: r.ledger });
     C.$('#sheet').hidden = true; C.toast(side === 'buy' ? '샀어요!' : '팔았어요!');
     await load(true);
@@ -211,6 +226,7 @@ async function sendTrade() {
 }
 
 /* ---------- 화면: 관리자 ---------- */
+const localDT = (ts) => { const d = new Date(ts); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 const field = (id, label, value, step = 1) => `<label class="afield"><span>${label}</span><input class="num" id="${id}" type="number" step="${step}" min="0" value="${value}"></label>`;
 export function viewAdmin() {
   if (!G.state) return view();
@@ -225,7 +241,8 @@ export function viewAdmin() {
   </section>
   <section class="card"><h2>포인트 규칙</h2><p class="sub">저장하면 지금까지의 모든 경기 포인트를 새 규칙으로 다시 계산해요.</p>
     <div class="agrid">${Object.entries(BP_KO).map(([k, label]) => field('ac-' + k, label, cfg[k])).join('')}
-      ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}${field('ac-lev', '건스피 레버리지 (배)', cfg.lev, 0.5)}</div>
+      ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}${field('ac-lev', '건스피 레버리지 (배)', cfg.lev, 0.5)}${field('ac-min', '최소 거래 수량 (주)', cfg.minSh)}
+      <label class="afield"><span>개장 시각</span><input id="ac-open" type="datetime-local" value="${localDT(cfg.open)}" style="width:auto"></label></div>
     <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="aconfig">규칙 저장</button><button class="${C.btn()}" data-act="aresync">포인트만 다시 계산</button></div>
   </section>
   <section class="card"><h2>포인트 직접 주기 · 빼기</h2><p class="sub">이벤트 상금이나 벌점에 써요. 빼려면 숫자 앞에 - 를 붙여요.</p>
@@ -249,13 +266,14 @@ export const ACT = {
   glogout: () => { G.token = ''; G.me = null; localStorage.removeItem(SKEY); },
   gbuy: (id) => openTrade(id, 'buy'),
   gsell: (id) => openTrade(id, 'sell'),
-  gpct: (k) => { const el = C.$('#gamt'); el.value = Math.floor((+el.max * +k) / 100); G.trade.all = +k === 100; estimate(); return false; },
+  gadd: (k) => { const el = C.$('#gamt'), max = maxQty(); el.value = k === 'max' ? max : Math.min(Math.max(max, 1), Math.floor(+el.value || 0) + +k);
+    G.trade.all = G.trade.side === 'sell' && k === 'max'; estimate(); return false; },
   gsend: () => { sendTrade(); return false; },
   arefresh: () => { admin({ action: 'refresh' }, (r) => (r.ok ? '가격을 새로 받아왔어요' : '받아오지 못했어요: ' + Object.values(r.errors)[0])); return false; },
   aprice: (id) => { admin({ action: 'price', ticker: id, price: +val('ap-' + id) }, () => '가격을 바꿨어요'); return false; },
   aresync: () => { admin({ action: 'resync' }, (r) => `경기 포인트 ${r.rows}건을 다시 계산했어요`); return false; },
   aconfig: () => {
-    const config = { mult: { sr: +val('ac-m-sr'), aram: +val('ac-m-aram'), none: +val('ac-m-none') }, fee: +val('ac-fee') / 100, lev: +val('ac-lev') };
+    const config = { mult: { sr: +val('ac-m-sr'), aram: +val('ac-m-aram'), none: +val('ac-m-none') }, fee: +val('ac-fee') / 100, lev: +val('ac-lev'), minSh: +val('ac-min'), open: new Date(val('ac-open')).getTime() || 0 };
     for (const k of Object.keys(BP_KO)) config[k] = +val('ac-' + k);
     admin({ action: 'config', config }, (r) => `저장했어요 · 경기 포인트 ${r.rows}건 다시 계산`); return false;
   },

@@ -261,7 +261,7 @@ assert.match(r.data.content, /🥇/);
   assert.deepEqual([rankPrice({ tier: 'IRON', rank: 'IV', lp: 0 }), rankPrice({ tier: 'IRON', rank: 'III', lp: 5 }), rankPrice({ tier: 'BRONZE', rank: 'IV', lp: 0 }), rankPrice({ tier: 'DIAMOND', rank: 'I', lp: 99 }), rankPrice({ tier: 'MASTER', rank: 'I', lp: 321 })], [0, 105, 400, 2799, 3121]);
   const R = Object.fromEntries(JSON.parse(files.rulesets.text).map((x) => [x.id, x]));
   const one = matchBP({ ruleset: 'standard', winner: 'blue', teams: { blue: [{ player: 'a', dmg: 9, taken: 1, penta: 1 }], red: [{ player: 'b', dmg: 1, taken: 5 }] } }, R);
-  assert.deepEqual(one.map((x) => [x.pid, x.amount]), [['a', 100 + 50 + 20 + 100], ['b', 100 + 20]]);
+  assert.deepEqual(one.map((x) => [x.pid, x.amount]), [['a', 1000 + 500 + 200 + 1000], ['b', 1000 + 200]]);
 
   // 지금까지의 테스트에서 경기를 등록할 때마다 포인트가 들어갔어요 (승패 버튼 · 리플레이)
   const st0 = await bankOp('state');
@@ -304,23 +304,33 @@ assert.match(r.data.content, /🥇/);
   assert.equal(me.pid, meP.id); assert.equal(me.admin, false);
   assert.equal(me.bal, pub.earn.filter(([, pid]) => pid === meP.id).reduce((a, [, , n]) => a + n, 0));
   assert.ok(me.bal >= 100, '테스트 선수에게 포인트가 있어야 해요');
-  assert.equal((await J('/gspi/trade', { token: strangerTok, body: { ticker: 'GSPA', side: 'buy', amount: 10 } })).status, 403);
-  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', amount: me.bal + 1 } })).error, /모자라요/);
-  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'NOPE', side: 'buy', amount: 1 } })).error, /없는 종목/);
-  let t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', amount: 100 } });
-  assert.equal(t.status, 200, t.error); assert.equal(t.bal, me.bal - 100);
-  assert.equal(t.holdings.GSPA.sh, Math.floor((100 * 1e6) / 2645)); assert.equal(t.holdings.GSPA.cost, 100);
-  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', shares: t.holdings.GSPA.sh + 1 } })).error, /많이 팔 수 없어요/);
+  // 개장 전에는 거래할 수 없어요
+  await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { open: Date.now() + 3600e3 } } });
+  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', qty: 1 } })).error, /개장 전/);
+  await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { open: Date.now() - 1000 } } });
+  assert.equal((await J('/gspi/trade', { token: strangerTok, body: { ticker: 'GSPA', side: 'buy', qty: 1 } })).status, 403);
+  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'NOPE', side: 'buy', qty: 1 } })).error, /없는 종목/);
+  // 1주 단위로만: 소수점 · 0주는 거절, 돈이 모자라도 거절
+  assert.equal((await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', qty: 0 } })).status, 400);
+  assert.equal((await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', amount: 100 } })).status, 400);
+  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', qty: 100000 } })).error, /모자라요/);
+  await J('/gspi/admin', { token: adminTok, body: { action: 'adjust', pid: meP.id, amount: 10000, memo: '테스트 자금' } });
+  let t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', qty: 2 } });
+  assert.equal(t.status, 200, t.error); assert.equal(t.bal, me.bal + 10000 - 5290);
+  assert.deepEqual(t.holdings.GSPA, { sh: 2e6, cost: 5290 });
+  assert.match((await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', qty: 3 } })).error, /많이 팔 수 없어요/);
   // 가격이 오르면 팔 때 이익이 나요
   assert.equal((await J('/gspi/admin', { token: tok, body: { action: 'price', ticker: 'GSPA', price: 5290 } })).status, 403);
   assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'price', ticker: 'GSPA', price: 5290 } })).changed, true);
+  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', qty: 1 } });
+  assert.equal(t.bal, me.bal + 10000 - 5290 + 5290); assert.equal(t.holdings.GSPA.sh, 1e6);
   t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', all: true } });
-  assert.equal(t.bal, me.bal - 100 + 199); assert.deepEqual(t.holdings, {});
+  assert.equal(t.bal, me.bal + 10000 + 5290); assert.deepEqual(t.holdings, {});
 
   // 관리자: 지급 · 설정 변경(전체 다시 계산) · 원장
   assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'adjust', pid: meP.id, amount: 500, memo: '이벤트' } })).bal, t.bal + 500);
-  const cfg = await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: 200 } } });
-  assert.equal(cfg.config.join, 200); assert.equal(cfg.config.win, 50);
+  const cfg = await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: 2000, open: 1 } } });
+  assert.equal(cfg.config.join, 2000); assert.equal(cfg.config.win, 500);
   const me2 = await J('/gspi/me', { token: tok });
   assert.ok(me2.bal > t.bal + 500, '참가 점수를 올리면 잔액도 늘어요');
   assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: -5 } } })).status, 400);
@@ -334,10 +344,10 @@ assert.match(r.data.content, /🥇/);
   rankNow.leaguePoints = 65; pub = await cron();
   assert.equal(pub.prices.GSPA.price, 5290 + 5 * 20); assert.equal(pub.prices.GSPC.price, 2645 + 5 * 20);
   assert.deepEqual(pub.bases.GSPA, { score: 2645, price: 5290, now: 2665 });
-  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPC', side: 'buy', amount: 200 } }); assert.ok(t.holdings.GSPC.sh > 0);
+  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPC', side: 'buy', qty: 1 } }); assert.ok(t.holdings.GSPC.sh > 0);
   const balBefore = t.bal;
   // 레버리지를 바꿔도 가격은 그 자리에서 이어져요
-  await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: 200, lev: 10 } } });
+  await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: 2000, lev: 10, open: 1 } } });
   rankNow.leaguePoints = 75; pub = await cron(); assert.equal(pub.prices.GSPC.price, 2745 + 10 * 10);
   // GSPC: 기준 2665점 · 2745 BP · 10배 → 275점 떨어지면 0. 에메랄드 I 80LP(2380점)면 청산
   rankNow.tier = 'EMERALD'; rankNow.rank = 'I'; rankNow.leaguePoints = 80; pub = await cron();
