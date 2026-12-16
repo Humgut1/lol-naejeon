@@ -65,6 +65,14 @@ function assets() { // 사람별 총 자산 = BP + 가진 주식의 지금 가�
   return Object.entries(out).map(([pid, a]) => ({ pid, ...a, total: a.bp + a.stock })).sort((a, b) => b.total - a.total);
 }
 
+// 청산까지 남은 솔랭 점수: 가격 = 기준 가격 + 레버리지 × (점수 − 기준 점수) 가 0 이 되는 지점
+function liq(id) {
+  const b = G.state?.bases?.[id], lev = bpConfig(G.state?.config).lev;
+  if (!b || b.score == null || b.now == null) return null;
+  const at = Math.ceil(b.score - b.price / lev);
+  return { lev, at, left: b.now - at, now: b.now };
+}
+
 /* ---------- 차트 (계단식 선 그래프) ---------- */
 const RANGES = { d: ['1일', 864e5], w: ['1주', 7 * 864e5], m: ['1달', 30 * 864e5], all: ['전체', 0] };
 function chart(id) {
@@ -117,6 +125,7 @@ function ledgerRow(r, who = false) {
   const m = r.ref && C.S.matches.find((x) => x.id === r.ref), rule = m && C.S.R[m.ruleset];
   const what = r.kind === 'earn' ? `${rule ? `${rule.emoji} ${C.esc(rule.name)}` : '내전'}<small>${C.esc(r.memo ?? '')}</small>`
     : r.kind === 'buy' || r.kind === 'sell' ? `${tk(r.ticker)?.name ?? r.ticker} ${r.kind === 'buy' ? '사기' : '팔기'}<small class="num">${sh(Math.abs(r.shares))}주 · 1주 ${n(r.price)}${r.memo ? ' · ' + C.esc(r.memo) : ''}</small>`
+    : r.kind === 'liq' ? `💥 ${tk(r.ticker)?.name ?? r.ticker} 청산<small class="num">${sh(Math.abs(r.shares))}주가 사라졌어요</small>`
     : `관리자 ${r.amount >= 0 ? '지급' : '차감'}<small>${C.esc(r.memo ?? '')}</small>`;
   return `<div class="lrow"><span class="lw num">${when(r.ts)}</span><span class="lt">${who ? `<b>${C.esc(pname(r.pid))}</b> · ` : ''}${what}</span><b class="num ${r.amount >= 0 ? 'plus' : ''}">${sign(r.amount)}</b></div>`;
 }
@@ -125,7 +134,7 @@ function viewHome() {
   const cfg = bpConfig(G.state.config), rich = assets().filter((a) => C.S.P[a.pid]).slice(0, 10), st = G.state.status;
   return `${myCard()}
   <section class="card"><div class="row between"><h2>건스피</h2><span class="small muted">${st ? `${when(st.ts)} 확인${st.ok ? '' : ' · 가격을 받아오지 못했어요'}` : ''}</span></div>
-    <p class="sub">솔로 랭크 점수가 곧 가격이에요. 아이언 IV 0LP가 0, 한 단계에 100, 한 티어에 400.</p>
+    <p class="sub">솔로 랭크 점수(아이언 IV 0LP = 0, 한 단계 100, 한 티어 400)가 움직이면 가격은 그 ${bpConfig(G.state.config).lev}배로 움직여요. 가격이 0이 되면 청산돼서 모두의 주식이 사라져요.</p>
     <div class="glist">${TICKERS.map((t) => { const p = G.state.prices[t.id];
       return `<a class="grow" href="#/gspi/${t.id}">${logo(t)}<span class="gname"><b>${t.name}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) : '-'}</b>${p ? chg(change(t.id)) : '<small>가격 없음</small>'}</span></a>`; }).join('')}</div>
   </section>
@@ -156,6 +165,7 @@ function viewTicker(id) {
     <p>${p ? `${chg(c)} <span class="small muted">${RANGES[G.range][0]} 동안</span>` : ''}</p>
     ${p ? `<p class="small muted" style="margin-top:4px">${C.esc(p.info)}</p>` : ''}
     ${chart(id)}
+    ${liq(id) ? `<p class="gliq small num">레버리지 <b>${liq(id).lev}배</b> · 솔랭 점수가 <b>${n(Math.max(0, liq(id).left))}점</b> 더 떨어지면 청산 (지금 ${n(liq(id).now)}점 → ${n(liq(id).at)}점)</p>` : ''}
     <div class="chips gr">${Object.entries(RANGES).map(([k, [label]]) => C.chip(G.range === k, 'grange', k, label)).join('')}</div>
     ${G.me?.pid ? `<div class="gbtns"><button class="gbuy" data-act="gbuy" data-id="${id}" ${p?.price ? '' : 'disabled'}>사기</button><button class="gsell" data-act="gsell" data-id="${id}" ${h ? '' : 'disabled'}>팔기</button></div>
       <p class="small muted" style="margin-top:8px">쓸 수 있는 BP <b class="num">${n(G.me.bal)}</b></p>` : `<div class="ghero" style="margin-top:14px"><span class="small muted">거래하려면 로그인해 주세요</span>${G.me ? '' : loginBtn()}</div>`}
@@ -210,12 +220,12 @@ export function viewAdmin() {
   return `<section class="card"><div class="row between"><h2>가격 (솔랭 점수)</h2><button class="${C.btn('sm')}" data-act="arefresh">지금 새로 받아오기</button></div>
     <p class="sub">10분마다 자동으로 받아와요. ${st ? `마지막 확인 ${when(st.ts)} · ${st.ok ? '정상' : '<b class="down">실패</b>'}` : '아직 확인한 적이 없어요'}</p>
     ${st && !st.ok ? `<p class="small" style="margin-bottom:10px">${Object.entries(st.errors).map(([k, v]) => `${C.esc(tk(k)?.name ?? '전체')}: ${C.esc(v)}`).join('<br>')}</p>` : ''}
-    ${TICKERS.map((t) => `<div class="arow"><span>${logo(t)}<b>${t.name}</b><small class="muted">${C.esc(G.state.prices[t.id]?.info ?? '가격 없음')}</small></span><span class="row"><input class="num" id="ap-${t.id}" type="number" min="0" value="${price(t.id)}"><button class="${C.btn('sm')}" data-act="aprice" data-id="${t.id}">직접 정하기</button></span></div>`).join('')}
-    <p class="small muted" style="margin-top:8px">직접 정한 가격은 다음 자동 확인 때 실제 솔랭 점수로 다시 바뀌어요.</p>
+    ${TICKERS.map((t) => `<div class="arow"><span>${logo(t)}<b>${t.name}</b><small class="muted">${C.esc(G.state.prices[t.id]?.info ?? '가격 없음')}${liq(t.id) ? ` · 청산까지 ${n(Math.max(0, liq(t.id).left))}점` : ''}</small></span><span class="row"><input class="num" id="ap-${t.id}" type="number" min="0" value="${price(t.id)}"><button class="${C.btn('sm')}" data-act="aprice" data-id="${t.id}">직접 정하기</button></span></div>`).join('')}
+    <p class="small muted" style="margin-top:8px">가격을 직접 정하면 그 가격이 새 기준점이 되고, 그 뒤로는 솔랭 점수가 움직인 만큼만 (레버리지 배수로) 바뀌어요.</p>
   </section>
   <section class="card"><h2>포인트 규칙</h2><p class="sub">저장하면 지금까지의 모든 경기 포인트를 새 규칙으로 다시 계산해요.</p>
     <div class="agrid">${Object.entries(BP_KO).map(([k, label]) => field('ac-' + k, label, cfg[k])).join('')}
-      ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}</div>
+      ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}${field('ac-lev', '건스피 레버리지 (배)', cfg.lev, 0.5)}</div>
     <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="aconfig">규칙 저장</button><button class="${C.btn()}" data-act="aresync">포인트만 다시 계산</button></div>
   </section>
   <section class="card"><h2>포인트 직접 주기 · 빼기</h2><p class="sub">이벤트 상금이나 벌점에 써요. 빼려면 숫자 앞에 - 를 붙여요.</p>
@@ -245,7 +255,7 @@ export const ACT = {
   aprice: (id) => { admin({ action: 'price', ticker: id, price: +val('ap-' + id) }, () => '가격을 바꿨어요'); return false; },
   aresync: () => { admin({ action: 'resync' }, (r) => `경기 포인트 ${r.rows}건을 다시 계산했어요`); return false; },
   aconfig: () => {
-    const config = { mult: { sr: +val('ac-m-sr'), aram: +val('ac-m-aram'), none: +val('ac-m-none') }, fee: +val('ac-fee') / 100 };
+    const config = { mult: { sr: +val('ac-m-sr'), aram: +val('ac-m-aram'), none: +val('ac-m-none') }, fee: +val('ac-fee') / 100, lev: +val('ac-lev') };
     for (const k of Object.keys(BP_KO)) config[k] = +val('ac-' + k);
     admin({ action: 'config', config }, (r) => `저장했어요 · 경기 포인트 ${r.rows}건 다시 계산`); return false;
   },

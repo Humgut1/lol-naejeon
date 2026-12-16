@@ -173,7 +173,7 @@ export function rankPrice({ tier, rank, lp = 0 }) {
 export const rankLabel = ({ tier, rank, lp = 0 }) => `${RANK_KO[tier] ?? tier}${RANK_TIERS.includes(tier) ? ' ' + rank : ''} ${lp}LP`;
 
 // 포인트 규칙 기본값 (관리자 페이지에서 바꿀 수 있어요). mult = 경기 종류별 배수, fee = 거래 수수료 비율.
-export const BP_DEFAULT = { join: 100, win: 50, mvp: 20, penta: 100, quad: 30, spree: 20, steal: 20, lvgap: 20, mult: { sr: 1, aram: 0.5, none: 0.5 }, fee: 0 };
+export const BP_DEFAULT = { join: 100, win: 50, mvp: 20, penta: 100, quad: 30, spree: 20, steal: 20, lvgap: 20, mult: { sr: 1, aram: 0.5, none: 0.5 }, fee: 0, lev: 5 }; // lev = 건스피 레버리지 (솔랭 점수 변화를 몇 배로 가격에 반영할지)
 export const BP_KO = { join: '참가', win: '승리', mvp: 'MVP(딜량·탱킹·케어) 하나당', penta: '펜타킬', quad: '쿼드라킬', spree: '연속 3킬 이상 (협곡)', steal: '오브젝트 스틸 하나당 (협곡)', lvgap: '맞라인 4렙차 이상 (협곡)' };
 export const bpConfig = (c) => ({ ...BP_DEFAULT, ...(c ?? {}), mult: { ...BP_DEFAULT.mult, ...(c?.mult ?? {}) } });
 // 경기 하나에서 선수마다 받는 포인트. [{ pid, amount, memo }] — memo 는 "참가 100 · 승리 50" 같은 내역이에요.

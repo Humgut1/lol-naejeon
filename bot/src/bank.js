@@ -44,6 +44,32 @@ export class Bank {
     return { changed };
   }
 
+  // 레버리지 가격: 기준점(base)에서 솔랭 점수가 움직인 만큼을 lev 배로 키워요. 가격 = base.price + lev × (점수 − base.score)
+  // 가격이 0 이하가 되면 청산: 모두의 주식이 사라지고, 그 점수를 새 기준점(가격 = 점수)으로 다시 상장해요.
+  op_quote({ ticker, score, lev = 1, info = '', ts = Date.now() }) {
+    score = int(score);
+    let base = this.kv('base:' + ticker);
+    if (!base) { base = { score, price: this.last(ticker)?.price || score }; this.op_kvSet({ k: 'base:' + ticker, v: base }); }
+    this.op_kvSet({ k: 'score:' + ticker, v: score });
+    const price = Math.round(base.price + lev * (score - base.score));
+    if (price > 0) return { price, ...this.op_tick({ ticker, price, info, ts }) };
+    const holders = this.all('SELECT pid, SUM(shares) AS s FROM ledger WHERE ticker = ? GROUP BY pid HAVING s > 0', ticker);
+    for (const h of holders) this.run('INSERT INTO ledger (pid, ts, kind, amount, ticker, shares, price, memo) VALUES (?, ?, ?, 0, ?, ?, 0, ?)', h.pid, ts, 'liq', ticker, -h.s, '청산');
+    this.op_tick({ ticker, price: 0, info: '청산', ts });
+    this.op_kvSet({ k: 'base:' + ticker, v: { score, price: score } });
+    this.op_tick({ ticker, price: score, info: `${info} · 청산 후 다시 상장`, ts: ts + 1 });
+    return { price: score, liquidated: holders.length, changed: true };
+  }
+  // 기준점을 지금 자리로 옮겨요 (레버리지를 바꾸거나 관리자가 가격을 직접 정할 때). price 를 주면 그 가격으로.
+  op_rebase({ ticker, price, info }) {
+    const base = this.kv('base:' + ticker), l = this.last(ticker);
+    const score = this.kv('score:' + ticker) ?? base?.score;
+    if (score == null) bad('아직 솔랭 점수를 받아온 적이 없어요');
+    const p = price != null ? int(price) : l?.price ?? score;
+    this.op_kvSet({ k: 'base:' + ticker, v: { score, price: p } });
+    return price != null ? this.op_tick({ ticker, price: p, info: info ?? l?.info ?? '' }) : { changed: false };
+  }
+
   /* ---------- 잔액 · 보유 ---------- */
   bal(pid) { return this.all('SELECT COALESCE(SUM(amount), 0) AS b FROM ledger WHERE pid = ?', pid)[0].b; }
   held(pid, ticker) { return this.all('SELECT COALESCE(SUM(shares), 0) AS s FROM ledger WHERE pid = ? AND ticker = ?', pid, ticker)[0].s; }
@@ -72,9 +98,10 @@ export class Bank {
       ticks: this.all('SELECT ticker, ts, price FROM ticks ORDER BY id').map((r) => [r.ticker, r.ts, r.price]),
       balances: Object.fromEntries(this.all('SELECT pid, SUM(amount) AS b FROM ledger GROUP BY pid').map((r) => [r.pid, r.b])),
       holdings: this.all('SELECT pid, ticker, SUM(shares) AS s FROM ledger WHERE ticker IS NOT NULL GROUP BY pid, ticker HAVING s > 0').map((r) => [r.pid, r.ticker, r.s]),
-      trades: this.all("SELECT ts, pid, kind, amount, ticker, shares, price FROM ledger WHERE kind IN ('buy', 'sell') ORDER BY id DESC LIMIT 30"),
+      trades: this.all("SELECT ts, pid, kind, amount, ticker, shares, price FROM ledger WHERE kind IN ('buy', 'sell', 'liq') ORDER BY id DESC LIMIT 30"),
       earn: this.all("SELECT ref, pid, amount, memo FROM ledger WHERE kind = 'earn'").map((r) => [r.ref, r.pid, r.amount, r.memo]),
       status: this.kv('status'),
+      bases: Object.fromEntries(Object.keys(prices).map((t) => [t, { ...(this.kv('base:' + t) ?? {}), now: this.kv('score:' + t) }])),
     };
   }
 

@@ -38,6 +38,7 @@ export async function syncEarn(env, matches, R, { mids = null, all = false } = {
 /* ---------- 가격: 솔랭 점수 ---------- */
 export async function refreshPrices(env) {
   const errors = {};
+  const { lev } = hasBank(env) ? await getConfig(env) : { lev: 1 };
   if (!env.RIOT_API_KEY) errors.all = 'RIOT_API_KEY 가 없어요';
   else for (const t of TICKERS) {
     try {
@@ -55,7 +56,7 @@ export async function refreshPrices(env) {
       const e = (await get(`https://kr.api.riotgames.com/lol/league/v4/entries/by-puuid/${puuid}`)).find((q) => q.queueType === 'RANKED_SOLO_5x5');
       if (!e) throw new Error('이번 시즌 솔랭 기록이 없어요');
       const rank = { tier: e.tier, rank: e.rank, lp: e.leaguePoints };
-      await bank(env, 'tick', { ticker: t.id, price: rankPrice(rank), info: `${rankLabel(rank)} · ${e.wins}승 ${e.losses}패` });
+      await bank(env, 'quote', { ticker: t.id, score: rankPrice(rank), lev, info: `${rankLabel(rank)} · ${e.wins}승 ${e.losses}패` });
     } catch (err) { errors[t.id] = err.message; }
   }
   const status = { ts: Date.now(), ok: !Object.keys(errors).length, errors };
@@ -86,9 +87,10 @@ async function authCallback(request, env) {
 const num = (v, min, max, int = true) => { const x = int ? Math.round(+v) : +v; if (!Number.isFinite(x) || x < min || x > max) throw new Error('숫자를 확인해 주세요'); return x; };
 function cleanConfig(c) {
   const out = { mult: {} };
-  for (const k of Object.keys(BP_DEFAULT)) if (k !== 'mult' && k !== 'fee') out[k] = num(c?.[k] ?? BP_DEFAULT[k], 0, 100000);
+  for (const k of Object.keys(BP_DEFAULT)) if (k !== 'mult' && k !== 'fee' && k !== 'lev') out[k] = num(c?.[k] ?? BP_DEFAULT[k], 0, 100000);
   for (const k of Object.keys(BP_DEFAULT.mult)) out.mult[k] = num(c?.mult?.[k] ?? BP_DEFAULT.mult[k], 0, 10, false);
   out.fee = num(c?.fee ?? 0, 0, 0.2, false);
+  out.lev = num(c?.lev ?? BP_DEFAULT.lev, 1, 20, false);
   return out;
 }
 
@@ -125,11 +127,17 @@ export async function handleGspi(request, env, deps) {
       if (!admin) return reply(403, { error: '관리자만 쓸 수 있어요' });
       const a = body.action;
       const resync = async () => { const all = await deps.loadAll(env); return syncEarn(env, all.matches, all.R, { all: true }); };
-      if (a === 'config') { await bank(env, 'kvSet', { k: 'config', v: cleanConfig(body.config) }); return reply(200, { config: await getConfig(env), ...(await resync()) }); }
+      if (a === 'config') {
+        const before = (await getConfig(env)).lev, next = cleanConfig(body.config);
+        await bank(env, 'kvSet', { k: 'config', v: next });
+        // 레버리지를 바꾸면 가격이 갑자기 튀지 않게 지금 가격을 새 기준점으로 삼아요
+        if (next.lev !== before) for (const t of TICKERS) await bank(env, 'rebase', { ticker: t.id }).catch(() => {});
+        return reply(200, { config: await getConfig(env), ...(await resync()) });
+      }
       if (a === 'resync') return reply(200, await resync());
       if (a === 'adjust') return reply(200, await bank(env, 'adjust', { pid: String(body.pid ?? ''), amount: num(body.amount, -1e7, 1e7), memo: body.memo, by: uid }));
       if (a === 'refresh') return reply(200, await refreshPrices(env));
-      if (a === 'price') { if (!TICKERS.some((t) => t.id === body.ticker)) throw new Error('없는 종목이에요'); return reply(200, await bank(env, 'tick', { ticker: body.ticker, price: num(body.price, 0, 100000), info: '관리자가 직접 입력' })); }
+      if (a === 'price') { if (!TICKERS.some((t) => t.id === body.ticker)) throw new Error('없는 종목이에요'); return reply(200, await bank(env, 'rebase', { ticker: body.ticker, price: num(body.price, 1, 1000000), info: '관리자가 직접 입력' })); }
       if (a === 'ledger') return reply(200, await bank(env, 'ledger', { limit: 300 }));
       return reply(400, { error: '모르는 요청이에요' });
     }

@@ -407,3 +407,4 @@ button.fame:hover { transform: translateY(-2px); background: var(--carrot-weak);
 .arow > span:first-child { display: flex; align-items: center; gap: 10px; }
 .arow .glogo { width: 30px; height: 30px; font-size: 14px; }
 .lw.rk { width: 26px; text-align: center; }
+.gliq { color: var(--fg-sub); background: var(--layer); border-radius: 10px; padding: 8px 12px; margin: 4px 0 10px; text-align: center; }
