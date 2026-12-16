@@ -13,6 +13,8 @@ export function buildCommands(rulesets) {
       { type: 3, name: '주포지션', description: '주 포지션', required: true, choices: POSC },
       { type: 3, name: '부포지션', description: '부 포지션', required: true, choices: POSC },
       { type: 3, name: '롤닉네임', description: '이름#태그 — 넣으면 티어와 주 챔피언을 자동으로 불러와요' },
+      { type: 3, name: '부캐1', description: '부캐 롤닉네임 (이름#태그). 그 계정으로 한 내전도 내 기록으로 들어가요. 지우려면 "없음"' },
+      { type: 3, name: '부캐2', description: '두 번째 부캐 롤닉네임 (이름#태그). 지우려면 "없음"' },
       { type: 3, name: '티어', description: '직접 고르면 자동 조회보다 우선해요 (롤닉네임이 없으면 필수)', choices: choices(['아이언', '브론즈', '실버', '골드', '플래티넘', '에메랄드', '다이아', '마스터', '그랜드마스터', '챌린저']) },
       { type: 3, name: '이름', description: '사이트에 보일 이름 (기본: 서버 닉네임)' },
       { type: 6, name: '대상', description: '다른 사람을 대신 등록할 때' }] },

@@ -1,5 +1,5 @@
 // 내전 도우미 — 빌드 없이 돌아가는 정적 앱. 데이터는 data/*.json 에서 읽어요.
-import { POS, POS_KO, MVP_KO, tierLabel, computeStats, champStats, mvp, laneGap, balance as coreBalance } from './core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
 import { readRofl } from './rofl.js';
 const BOT = 'https://lol-naejeon-bot.jd-compare.workers.dev'; // 리플레이 결과를 받아 기록하는 봇 서버
 const KEY = 'naejeon.ticket'; // 디스코드 /리플레이 로 받은 올리기 링크의 표식
@@ -159,8 +159,7 @@ function resultText() {
 }
 
 /* ---------- 리플레이 올리기 ---------- */
-const riotNorm = (s) => String(s ?? '').toLowerCase().replace(/\s/g, '');
-const findByRiot = (e) => S.players.find((p) => (e.puuid && p.rpuuid === e.puuid) || (p.riotId && riotNorm(p.riotId) === riotNorm(e.riotId)));
+const findByRiot = (e) => coreFindByRiot(S.players, e)?.p; // 본캐 · 부캐 닉네임 모두로 찾아요
 const champName = (id) => S.champId?.[String(id).toLowerCase()] ?? id;
 
 // 리플레이 요약 → 전적 카드와 같은 모양 (미리보기용)
@@ -527,9 +526,9 @@ function champSheet(name) {
 function searchBox() {
   return `<div class="search"><span class="si">🔎</span><input id="q" type="search" placeholder="이름이나 롤닉네임으로 전적 검색" autocomplete="off" enterkeyhint="search"><div id="qlist" class="qlist"></div></div>`;
 }
-const findPlayers = (q) => { const k = riotNorm(q); return k ? S.players.filter((p) => riotNorm(p.name).includes(k) || riotNorm(p.riotId).includes(k)).sort((a, b) => S.st[b.id].g - S.st[a.id].g).slice(0, 8) : []; };
+const findPlayers = (q) => { const k = riotNorm(q); return k ? S.players.filter((p) => [p.name, p.riotId, ...(p.alts ?? [])].some((v) => riotNorm(v).includes(k))).sort((a, b) => S.st[b.id].g - S.st[a.id].g).slice(0, 8) : []; };
 const searchList = (q) => { const r = findPlayers(q);
-  return r.length ? r.map((p) => `<button data-act="player" data-id="${p.id}">${avatar(p, 30)}<b>${esc(p.name)}</b><span class="small muted">${esc(p.riotId ?? '')}${p.guest ? ' · 미등록' : ''} · ${S.st[p.id].g}판</span></button>`).join('') : q.trim() ? '<p class="small muted">찾는 선수가 없어요</p>' : ''; };
+  return r.length ? r.map((p) => `<button data-act="player" data-id="${p.id}">${avatar(p, 30)}<b>${esc(p.name)}</b><span class="small muted">${esc([p.riotId, ...(p.alts ?? [])].filter(Boolean).join(' · '))}${p.guest ? ' · 미등록' : ''} · ${S.st[p.id].g}판</span></button>`).join('') : q.trim() ? '<p class="small muted">찾는 선수가 없어요</p>' : ''; };
 
 function viewPlayer(id) {
   const p = S.P[id];
@@ -561,7 +560,7 @@ function viewPlayer(id) {
   <section class="card profile" ${splash ? `style="background-image:linear-gradient(90deg,var(--bg) 35%,transparent),url('${splash}')"` : ''}>
     ${avatar(p, 76)}
     <div class="pf-in"><h1>${esc(p.name)}</h1>
-      <p class="small muted">${esc(tierLabel(p))}${p.guest ? '' : ` · 주 ${POS_KO[p.main]} / 부 ${POS_KO[p.sub]}`}${p.riotId ? ` · ${esc(p.riotId)}` : ''}</p>
+      <p class="small muted">${esc(tierLabel(p))}${p.guest ? '' : ` · 주 ${POS_KO[p.main]} / 부 ${POS_KO[p.sub]}`}${p.riotId ? ` · ${esc(p.riotId)}` : ''}${p.alts?.length ? ` · 부캐 ${esc(p.alts.join(', '))}` : ''}</p>
       ${titles(p).length ? `<p class="row" style="margin-top:8px;gap:6px">${titleBadges(p)}</p>` : ''}
       ${p.guest ? `<p class="small muted" style="margin-top:6px">리플레이로만 기록된 선수예요. 디스코드에서 <code>/등록</code> 에 같은 롤닉네임을 넣으면 정식 선수가 돼요.</p>` : ''}</div>
   </section>

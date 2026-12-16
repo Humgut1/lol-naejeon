@@ -6,6 +6,20 @@ const DIV_BONUS = { IV: 0, III: 37, II: 75, I: 112 }; // 같은 티어 안에서
 
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+/* ---------- 롤닉네임으로 선수 찾기 (본캐 + 부캐 2개까지) ---------- */
+export const riotNorm = (s) => String(s ?? '').toLowerCase().replace(/\s/g, '');
+// 리플레이 속 선수(e.puuid, e.riotId)가 누구인지: 계정 고유 ID → 본캐 닉네임 → 부캐 닉네임 순서로 찾아요.
+// via 는 어떻게 찾았는지 ('puuid' | 'main' | 'alt'). 못 찾으면 null.
+export function findByRiot(players, e) {
+  const id = riotNorm(e.riotId);
+  let p = e.puuid ? players.find((x) => x.rpuuid === e.puuid || x.altPuuids?.includes(e.puuid)) : null;
+  if (p) return { p, via: 'puuid' };
+  if (!id) return null;
+  if ((p = players.find((x) => x.riotId && riotNorm(x.riotId) === id))) return { p, via: 'main' };
+  if ((p = players.find((x) => x.alts?.some((a) => riotNorm(a) === id)))) return { p, via: 'alt' };
+  return null;
+}
+
 /* ---------- 통계 ---------- */
 // 밸런싱 점수는 티어로만 정해요 (경기 결과로 점수를 올리고 내리지 않아요).
 export const tierScore = (p) => (TIER_SEED[p.tier] ?? p.seed ?? 1250) + (DIV_BONUS[p.division] ?? 0);

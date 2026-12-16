@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import worker from './src/index.js';
-import { POS } from '../js/core.js';
+import { POS, riotNorm } from '../js/core.js';
 
 const { publicKey, privateKey } = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -206,6 +206,42 @@ await Promise.all(pending.splice(0));
 // 다른 사람이 이미 쓰는 롤닉네임으로는 등록할 수 없어요
 env.RIOT_API_KEY = ''; await reg([{ name: '롤닉네임', value: '처음 온 사람 #KR1' }, { name: '티어', value: '골드' }], '6262'); env.RIOT_API_KEY = 'riot-key';
 assert.match(patches.at(-1).content, /이미 \*\*자동\*\* 님이 등록/);
+
+// 부캐: 본캐 + 부캐 2개까지. 부캐로 한 경기도 내 기록으로 들어가고, 미등록으로 남아 있던 부캐 기록은 등록할 때 합쳐져요
+{
+  env.RIOT_API_KEY = '';
+  // 부캐 계정으로 먼저 리플레이가 올라와 미등록 선수가 생긴 상황
+  const altPlayers = replayPlayers.map((p, n) => (n === 0 ? { ...p, riotId: 'My Smurf#KR2', puuid: '11111111-0000-0000-0000-000000000000' } : p));
+  const before = JSON.parse(files.players.text), main0 = before.find((x) => riotNorm(x.riotId) === riotNorm(replayPlayers[0].riotId));
+  let res = await post({ ticket, match: { ...replayM, gameId: '8504026700', players: altPlayers } });
+  assert.equal(res.status, 200, res.error); assert.deepEqual(res.added, ['My Smurf']);
+  const guest = JSON.parse(files.players.text).find((x) => x.riotId === 'My Smurf#KR2');
+  // 형식이 틀리면 거절, 남의 닉네임도 거절
+  await reg([{ name: '티어', value: '골드' }, { name: '부캐1', value: '태그없음' }], main0.discordId); assert.match(patches.at(-1).content, /이름#태그/);
+  await reg([{ name: '티어', value: '골드' }, { name: '부캐1', value: '처음 온 사람#KR1' }], main0.discordId); assert.match(patches.at(-1).content, /이미 \*\*자동\*\* 님이 등록/);
+  // 부캐 두 개 등록 → 미등록 기록이 본캐로 합쳐져요
+  await reg([{ name: '티어', value: '골드' }, { name: '부캐1', value: 'my smurf#kr2' }, { name: '부캐2', value: 'Second One#JP1' }], main0.discordId);
+  assert.match(patches.at(-1).content, /부캐 my smurf#kr2, Second One#JP1[\s\S]*1판을 내 기록으로 합쳤어요/);
+  const ps = JSON.parse(files.players.text), me = ps.find((x) => x.id === main0.id);
+  assert.equal(ps.some((x) => x.id === guest.id), false);
+  assert.deepEqual([me.alts, me.altPuuids], [['my smurf#kr2', 'Second One#JP1'], ['11111111-0000-0000-0000-000000000000']]);
+  const mAlt = JSON.parse(files.matches.text).find((x) => x.id === 'r8504026700');
+  assert.equal([...mAlt.teams.blue, ...mAlt.teams.red].filter((e) => e.player === me.id).length, 1);
+  // 그 뒤로는 부캐(닉네임을 바꿨어도 계정 ID로, 두 번째 부캐는 닉네임으로)로 올려도 본캐 기록이고, 본캐 계정 연결은 그대로예요
+  const again2 = replayPlayers.map((p, n) => (n === 0 ? { ...p, riotId: 'Renamed#KR9', puuid: '11111111-0000-0000-0000-000000000000' } : p));
+  res = await post({ ticket, match: { ...replayM, gameId: '8504026701', players: again2 } }); assert.equal(res.status, 200, res.error); assert.deepEqual(res.added, []);
+  const third = replayPlayers.map((p, n) => (n === 0 ? { ...p, riotId: 'second one#jp1', puuid: '22222222-0000-0000-0000-000000000000' } : p));
+  res = await post({ ticket, match: { ...replayM, gameId: '8504026702', players: third } }); assert.equal(res.status, 200, res.error); assert.deepEqual(res.added, []);
+  const me2 = JSON.parse(files.players.text).find((x) => x.id === main0.id);
+  assert.deepEqual([me2.rpuuid, me2.altPuuids], [main0.rpuuid, ['11111111-0000-0000-0000-000000000000', '22222222-0000-0000-0000-000000000000']]);
+  // 안 적은 칸은 그대로, "없음" 은 그 칸만 지워요
+  await reg([{ name: '티어', value: '골드' }, { name: '부캐1', value: '없음' }], main0.discordId);
+  assert.deepEqual(JSON.parse(files.players.text).find((x) => x.id === main0.id).alts, ['Second One#JP1']);
+  // 키가 있으면 실제 계정인지 확인해요
+  env.RIOT_API_KEY = 'riot-key';
+  await reg([{ name: '티어', value: '골드' }, { name: '부캐2', value: '없는사람#KR1' }], main0.discordId); assert.match(patches.at(-1).content, /부캐2 .*찾지 못했어요/);
+  await Promise.all(pending.splice(0));
+}
 
 r = await send({ type: 2, data: { name: '랭킹' } });
 assert.match(r.data.content, /🥇/);

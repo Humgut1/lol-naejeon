@@ -2,7 +2,7 @@
 // 데이터는 GitHub 저장소의 data/*.json 이 원본이고, 봇은 거기에 커밋만 해요.
 import { verifyKey } from 'discord-interactions';
 import { buildCommands } from './commands.js';
-import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp } from '../../js/core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp, riotNorm, findByRiot } from '../../js/core.js';
 
 const EPHEMERAL = 64;
 const json = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
@@ -106,8 +106,26 @@ async function doRegister(i, env) {
   const rid = riotNorm(riot?.riotId ?? riotId);
   let p = players.find((x) => x.discordId === target) ?? (rid ? players.find((x) => x.guest && riotNorm(x.riotId) === rid) : undefined);
   // 한 롤 계정은 한 사람만 쓸 수 있어요 (리플레이에서 선수를 롤닉네임으로 찾기 때문이에요).
-  const taken = rid ? players.find((x) => !x.guest && x.discordId !== target && riotNorm(x.riotId) === rid) : null;
+  const owner = (id) => players.find((x) => !x.guest && x.discordId !== target && (riotNorm(x.riotId) === id || x.alts?.some((a) => riotNorm(a) === id)));
+  const taken = rid ? owner(rid) : null;
   if (taken) return `그 롤닉네임은 이미 **${taken.name}** 님이 등록했어요. 본인 롤닉네임을 넣어주세요.`;
+  // 부캐: 칸마다 따로 바꿔요. 안 적은 칸은 그대로 두고, "없음" 이라고 적으면 그 칸을 지워요.
+  const slots = [p?.alts?.[0] ?? null, p?.alts?.[1] ?? null];
+  for (const [n, raw] of [opt(i, '부캐1'), opt(i, '부캐2')].entries()) {
+    if (raw === undefined) continue;
+    const text = String(raw).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
+    if (['없음', '삭제', '-', 'x', 'X'].includes(text)) { slots[n] = null; continue; }
+    if (!/^[^#]+#[^#]+$/.test(text)) return `부캐${n + 1} 은 \`이름#태그\` 형식으로 적어주세요. 지우려면 \`없음\` 이라고 적어요.`;
+    let fixed = text;
+    if (env.RIOT_API_KEY) { // 오타를 막으려고 실제로 있는 계정인지 확인하고, 대소문자도 원래대로 맞춰요
+      try { fixed = await riotAccount(env, text); } catch (e) { if (/찾지 못했어요/.test(e.message)) return `부캐${n + 1} (${text}) 을 찾지 못했어요. 닉네임과 태그를 다시 확인해 주세요.`; note += `\n-# 부캐${n + 1} 확인 실패: ${e.message} (적은 그대로 저장했어요)`; }
+    }
+    const who = owner(riotNorm(fixed));
+    if (who) return `부캐${n + 1} (${fixed}) 은 이미 **${who.name}** 님이 등록했어요.`;
+    slots[n] = fixed;
+  }
+  const mainNow = riotNorm(riotId ? riot?.riotId ?? riotId : p?.riotId);
+  const alts = slots.filter((a, n) => a && riotNorm(a) !== mainNow && slots.findIndex((b) => b && riotNorm(b) === riotNorm(a)) === n);
   const isNew = !p || !!p.guest;
   if (p?.guest) { p.discordId = target; delete p.guest; }
   if (!p) {
@@ -118,12 +136,38 @@ async function doRegister(i, env) {
   if (riotId && p.riotId && riotNorm(p.riotId) !== rid) delete p.rpuuid; // 롤 계정을 바꾸면 예전 계정과의 연결은 끊어요
   Object.assign(p, { name, tier, main, sub, ...(riotId ? { riotId: riot?.riotId ?? riotId } : {}), ...(riot?.champs.length ? { champs: riot.champs } : {}) });
   if (division) p.division = division; else delete p.division;
+  if (alts.length) p.alts = alts; else delete p.alts;
+  if (p.altPuuids && !alts.length) delete p.altPuuids;
+  // 내 롤닉네임(본캐 · 부캐)으로 리플레이에만 기록돼 있던 미등록 선수가 있으면 그 경기들을 내 기록으로 합쳐요.
+  const mine = [riotNorm(p.riotId), ...alts.map(riotNorm)].filter(Boolean);
+  const guests = players.filter((x) => x.guest && x !== p && mine.includes(riotNorm(x.riotId)));
+  let moved = 0;
+  if (guests.length) {
+    const ma = await read(env, 'matches');
+    const has = (m, id) => [...m.teams.blue, ...m.teams.red].some((e) => e.player === id);
+    for (const g of guests) {
+      if (ma.data.some((m) => has(m, g.id) && has(m, p.id))) { note += `\n-# ${g.riotId} 기록은 같은 경기에 내 기록이 이미 있어서 합치지 못했어요.`; continue; }
+      for (const m of ma.data) for (const e of [...m.teams.blue, ...m.teams.red]) if (e.player === g.id) { e.player = p.id; moved++; }
+      if (g.rpuuid) { if (riotNorm(g.riotId) === riotNorm(p.riotId)) p.rpuuid ??= g.rpuuid; else if (!p.altPuuids?.includes(g.rpuuid)) (p.altPuuids ??= []).push(g.rpuuid); }
+      players.splice(players.indexOf(g), 1);
+    }
+    if (moved) await write(env, 'matches', matchesText(ma.data), ma.sha, `봇: ${name} 미등록 기록 ${moved}판 합치기`);
+  }
   await write(env, 'players', JSON.stringify(players, null, 2) + '\n', sha, `봇: ${name} ${isNew ? '등록' : '정보 수정'}`);
-  return `✅ **${name}** ${isNew ? '등록 완료!' : '정보를 수정했어요'} · ${tierLabel(p)} · 주 ${POS_KO[main]} / 부 ${POS_KO[sub]}${p.champs?.length ? ` · 주챔 ${p.champs.join(', ')}` : ''}${note}`;
+  return `✅ **${name}** ${isNew ? '등록 완료!' : '정보를 수정했어요'} · ${tierLabel(p)} · 주 ${POS_KO[main]} / 부 ${POS_KO[sub]}${p.champs?.length ? ` · 주챔 ${p.champs.join(', ')}` : ''}${alts.length ? ` · 부캐 ${alts.join(', ')}` : ''}${moved ? `\n🔗 미등록으로 남아 있던 기록 ${moved}판을 내 기록으로 합쳤어요.` : ''}${note}`;
 }
 
 /* ---------- Riot API (등록할 때 티어·주 챔피언 조회용으로만 써요) ---------- */
 const TIER_KO = { IRON: '아이언', BRONZE: '브론즈', SILVER: '실버', GOLD: '골드', PLATINUM: '플래티넘', EMERALD: '에메랄드', DIAMOND: '다이아', MASTER: '마스터', GRANDMASTER: '그랜드마스터', CHALLENGER: '챌린저' };
+
+// 롤닉네임이 실제로 있는 계정인지 확인하고, 원래 대소문자대로 돌려줘요 (부캐 확인용)
+async function riotAccount(env, riotId) {
+  const [gameName, tagLine] = riotId.split('#').map((x) => x.trim());
+  const r = await fetch(`https://asia.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`, { headers: { 'X-Riot-Token': env.RIOT_API_KEY } });
+  if (!r.ok) throw new Error(r.status === 404 ? '그 롤닉네임을 찾지 못했어요' : `Riot API 응답 ${r.status}`);
+  const acc = await r.json();
+  return `${acc.gameName}#${acc.tagLine}`;
+}
 
 async function riotLookup(env, riotId) {
   const [gameName, tagLine] = riotId.split('#').map((x) => x.trim());
@@ -243,7 +287,6 @@ async function cmdReplay(i, env) {
 }
 
 /* ---------- 리플레이 등록 (사이트에서 결과 요약만 보내요) ---------- */
-const riotNorm = (s) => String(s ?? '').toLowerCase().replace(/\s/g, '');
 const toKst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19) + '+09:00';
 
 function cleanReplay(m, R) {
@@ -297,7 +340,7 @@ async function saveReplay(env, input, by) {
     const no = (why) => { const e = new Error(why); e.status = 409; throw e; };
     if (!c.again) no('이미 등록된 경기예요.');
     // 다시 올리기: 날짜 · 룰 · 선수는 그대로 두고 수치만 새로 채워요. 같은 선수(없으면 같은 팀의 같은 챔피언)끼리 짝지어요.
-    const who = (e) => ((e.puuid && players.find((x) => x.rpuuid === e.puuid)) || players.find((x) => x.riotId && riotNorm(x.riotId) === riotNorm(e.riotId)))?.id;
+    const who = (e) => findByRiot(players, e)?.p.id;
     for (const side of ['blue', 'red']) {
       const fresh = c.players.filter((e) => e.side === side);
       for (const old of dup.teams[side]) {
@@ -314,9 +357,11 @@ async function saveReplay(env, input, by) {
   let nextId = Math.max(0, ...players.map((x) => +String(x.id).replace(/\D/g, '') || 0)) + 1, touched = false;
   const added = [];
   const entries = c.players.map((e) => {
-    let p = (e.puuid && players.find((x) => x.rpuuid === e.puuid)) || players.find((x) => x.riotId && riotNorm(x.riotId) === riotNorm(e.riotId));
+    const hit = findByRiot(players, e); // 계정 고유 ID → 본캐 닉네임 → 부캐 닉네임
+    let p = hit?.p;
     if (!p) { p = { id: 'p' + String(nextId++).padStart(2, '0'), name: e.riotId.split('#')[0].slice(0, 20), riotId: e.riotId, guest: true }; players.push(p); added.push(p); touched = true; }
-    if (e.puuid && p.rpuuid !== e.puuid) { p.rpuuid = e.puuid; touched = true; }
+    // 닉네임으로 찾았으면 다음부터는 닉네임이 바뀌어도 알아보게 계정 고유 ID를 적어둬요 (부캐는 따로)
+    if (e.puuid && hit?.via !== 'puuid') { if (hit?.via === 'alt') (p.altPuuids ??= []).push(e.puuid); else p.rpuuid = e.puuid; touched = true; }
     return { side: e.side, entry: { player: p.id, ...(e.pos ? { pos: e.pos } : {}), ...(e.champion ? { champion: e.champion } : {}),
       ...stat(e) } };
   });

@@ -18,7 +18,7 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `data/players.json` | `id`, `name`, `tier`, `division`(선택), `champs`(선택, 주 챔피언), `main`/`sub`(TOP·JGL·MID·ADC·SUP), `discordId`, `riotId`. 리플레이로만 기록된 미등록 선수는 `guest: true` |
+| `data/players.json` | `id`, `name`, `tier`, `division`(선택), `champs`(선택, 주 챔피언), `main`/`sub`(TOP·JGL·MID·ADC·SUP), `discordId`, `riotId`, `alts`(부캐 닉네임, 최대 2개). 리플레이로만 기록된 미등록 선수는 `guest: true` |
 | `data/matches.json` | `id`, `date`, `ruleset`, `winner`(blue·red), `duration`(초), `teams.blue/red[]` = `player`, `pos`, `champion`, `k`, `d`, `a` (리플레이로 등록하면 `dmg`, `taken`, `heal`, `cs`, `gold`, `vision`, `multi`, 그리고 파일에 있으면 `lv`, `items`, `runes`, `spells`, `dbl`·`tri`·`quad`·`penta`, `spree`, `wards`, `wkill`, `cwards`, `tdmg`, `towers`, `steal`, `pings` 도) |
 | `data/rulesets.json` | `pool`(sr·aram·null=통계 제외), `method`(tier·captain), `positions`(prefer·none·random·offrole) |
 
@@ -30,7 +30,7 @@
 
 | 명령어 | 하는 일 |
 | --- | --- |
-| `/등록` | 선수 등록·수정. 롤닉네임(`이름#태그`)을 넣으면 티어와 주 챔피언을 자동으로 불러와요 |
+| `/등록` | 선수 등록·수정. 롤닉네임(`이름#태그`)을 넣으면 티어와 주 챔피언을 자동으로 불러와요. `부캐1`·`부캐2` 칸에 부캐 닉네임을 넣으면 그 계정으로 한 내전도 같은 사람 기록으로 들어가요 (지우려면 `없음`) |
 | `/내전` | 참가자를 골라 팀을 짜고, 승패 버튼으로 기록(취소 가능) |
 | `/모집` | 참가·취소 버튼으로 선착순 10명, 나머지는 대기 |
 | `/리플레이` | 리플레이 올리기 링크 받기 (12시간, 나에게만 보임) |
