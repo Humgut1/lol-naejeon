@@ -122,10 +122,19 @@
   },
   {
     "id": "p26",
-    "name": "skgalleon",
+    "name": "임세준",
     "riotId": "skgalleon#jeon",
-    "guest": true,
-    "rpuuid": "72a902fc-1384-5d00-ac84-3e6e22807c12"
+    "rpuuid": "72a902fc-1384-5d00-ac84-3e6e22807c12",
+    "discordId": "336024866371272707",
+    "tier": "다이아",
+    "main": "TOP",
+    "sub": "MID",
+    "champs": [
+      "야스오",
+      "탈론",
+      "제드"
+    ],
+    "division": "III"
   },
   {
     "id": "p28",
