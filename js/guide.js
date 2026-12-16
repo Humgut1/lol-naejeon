@@ -62,7 +62,7 @@ export function view(C) {
   </section>
 
   <section class="card gd" id="gd-bp"><h2>💰 5. BP — BOOMSPERS POINT</h2>
-    <p class="sub">내전에 참가하면 자동으로 쌓이는 포인트예요. 전적 화면에서 경기마다 받은 BP가 보여요.</p>
+    <p class="sub">내전을 하고 <b>리플레이를 올리면</b> 쌓이는 포인트예요. 디스코드에서 승패 버튼만 누른 경기는 BP와 레이팅에 들어가지 않아요. 전적 화면에서 경기마다 받은 BP가 보여요.</p>
     <div class="grules">${Object.entries(BP_KO).filter(([k]) => cfg[k]).map(([k, label]) => `<span><em>${label}</em><b class="num">+${n(cfg[k])}</b></span>`).join('')}</div>
     <p class="gd-note">경기 종류별 배수: 협곡 ×${cfg.mult.sr} · 칼바람 ×${cfg.mult.aram} · 통계 제외 룰 ×${cfg.mult.none}. 위 숫자는 지금 적용 중인 값이에요.</p>
     ${shot('dashboard', '포인트 대시보드 — 누가 내전으로 얼마를 벌고 투자로 얼마를 벌었는지')}

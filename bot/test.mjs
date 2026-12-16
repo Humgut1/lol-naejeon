@@ -267,7 +267,8 @@ assert.match(r.data.content, /🥇/);
   // 가격: 아이언 IV 0LP = 0, 한 단계 100, 한 티어 400, 마스터 이상은 2800 + LP
   assert.deepEqual([rankPrice({ tier: 'IRON', rank: 'IV', lp: 0 }), rankPrice({ tier: 'IRON', rank: 'III', lp: 5 }), rankPrice({ tier: 'BRONZE', rank: 'IV', lp: 0 }), rankPrice({ tier: 'DIAMOND', rank: 'I', lp: 99 }), rankPrice({ tier: 'MASTER', rank: 'I', lp: 321 })], [0, 105, 400, 2799, 3121]);
   const R = Object.fromEntries(JSON.parse(files.rulesets.text).map((x) => [x.id, x]));
-  const one = matchBP({ ruleset: 'standard', winner: 'blue', teams: { blue: [{ player: 'a', dmg: 9, taken: 1, penta: 1 }], red: [{ player: 'b', dmg: 1, taken: 5 }] } }, R);
+  assert.deepEqual(matchBP({ source: 'discord', ruleset: 'standard', winner: 'blue', teams: { blue: [{ player: 'a' }], red: [{ player: 'b' }] } }, R), [], '리플레이가 없는 경기는 포인트가 없어요');
+  const one = matchBP({ source: 'replay', ruleset: 'standard', winner: 'blue', teams: { blue: [{ player: 'a', dmg: 9, taken: 1, penta: 1 }], red: [{ player: 'b', dmg: 1, taken: 5 }] } }, R);
   assert.deepEqual(one.map((x) => [x.pid, x.amount]), [['a', 1000 + 500 + 200 + 1000], ['b', 1000 + 200]]);
 
   // 지금까지의 테스트에서 경기를 등록할 때마다 포인트가 들어갔어요 (승패 버튼 · 리플레이)

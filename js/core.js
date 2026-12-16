@@ -178,7 +178,9 @@ export const BP_DEFAULT = { join: 1000, win: 500, mvp: 200, penta: 1000, quad: 3
 export const BP_KO = { join: '참가', win: '승리', mvp: 'MVP(딜량·탱킹·케어) 하나당', penta: '펜타킬', quad: '쿼드라킬', spree: '연속 3킬 이상 (협곡)', steal: '오브젝트 스틸 하나당 (협곡)', lvgap: '맞라인 4렙차 이상 (협곡)' };
 export const bpConfig = (c) => ({ ...BP_DEFAULT, ...(c ?? {}), mult: { ...BP_DEFAULT.mult, ...(c?.mult ?? {}) } });
 // 경기 하나에서 선수마다 받는 포인트. [{ pid, amount, memo }] — memo 는 "참가 100 · 승리 50" 같은 내역이에요.
+// 리플레이로 올라온 경기만 포인트를 줘요. 디스코드 · 사이트의 승패 버튼만 누른 경기는 0 (사용자 결정 2026-12-16).
 export function matchBP(m, R, cfg) {
+  if (m.source !== 'replay') return [];
   cfg = bpConfig(cfg);
   const pool = R[m.ruleset]?.pool ?? 'none', mult = cfg.mult[pool] ?? 1, best = mvp(m), out = [];
   for (const side of ['blue', 'red']) for (const e of m.teams[side]) {
@@ -231,7 +233,7 @@ export function computeMMR(players, matches, R, cfg = MMR) {
   for (const p of players) if (!p.guest && p.tier) for (const pos of [p.main, p.sub]) if (POS.includes(pos)) get(p.id, pos);
   for (const key of Object.keys(cfg.seeds ?? {})) { const [pid, pos] = key.split('|'); if (P[pid] && POS.includes(pos)) get(pid, pos); }
   for (const m of [...matches].sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || String(a.id).localeCompare(String(b.id)))) {
-    if (R[m.ruleset]?.pool !== 'sr' || Date.parse(m.date) < cfg.since) continue;
+    if (R[m.ruleset]?.pool !== 'sr' || m.source !== 'replay' || Date.parse(m.date) < cfg.since) continue; // 리플레이로 올라온 경기만
     const sides = ['blue', 'red'].map((side) => ({ side, team: m.teams[side].filter((e) => P[e.player] && POS.includes(e.pos)) }));
     if (sides.some((s) => !s.team.length)) continue; // 라인 기록이 없는 경기는 건너뛰어요
     const avg = sides.map((s) => s.team.reduce((a, e) => a + get(e.player, e.pos).r, 0) / s.team.length);

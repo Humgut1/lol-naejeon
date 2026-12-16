@@ -195,10 +195,10 @@ export async function handleGspi(request, env, deps) {
 // 10분마다: 가격 갱신. 처음 한 번은 지금까지의 경기 포인트를 모두 넣어요.
 export async function onCron(env, deps) {
   if (!hasBank(env)) return;
-  if (!(await bank(env, 'kvGet', { k: 'earnInit2' })).v) {
+  if (!(await bank(env, 'kvGet', { k: 'earnInit3' })).v) {
     const all = await deps.loadAll(env);
     await syncEarn(env, all.matches, all.R, { all: true });
-    await bank(env, 'kvSet', { k: 'earnInit2', v: Date.now() });
+    await bank(env, 'kvSet', { k: 'earnInit3', v: Date.now() });
   }
   await refreshPrices(env);
 }
