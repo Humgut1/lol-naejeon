@@ -339,6 +339,19 @@ assert.match(r.data.content, /🥇/);
   assert.ok(me2.bal > t.bal + 500, '참가 점수를 올리면 잔액도 늘어요');
   assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'config', config: { join: -5 } } })).status, 400);
   assert.ok((await J('/gspi/admin', { token: adminTok, body: { action: 'ledger' } })).rows.some((x) => x.kind === 'admin' && x.memo === '이벤트'));
+  // 종목토론방: 읽기는 누구나, 쓰기는 등록한 선수, 지우기는 쓴 사람이나 관리자
+  assert.deepEqual((await J('/gspi/board?ticker=GSPA')).posts, []);
+  assert.equal((await J('/gspi/board?ticker=NOPE')).status, 400);
+  assert.equal((await J('/gspi/board', { body: { ticker: 'GSPA', text: 'x' } })).status, 401);
+  assert.equal((await J('/gspi/board', { token: strangerTok, body: { ticker: 'GSPA', text: 'x' } })).status, 403);
+  assert.equal((await J('/gspi/board', { token: tok, body: { ticker: 'GSPA', text: '   ' } })).status, 400);
+  assert.equal((await J('/gspi/board', { token: tok, body: { ticker: 'GSPA', text: 'x'.repeat(201) } })).status, 400);
+  const bd = await J('/gspi/board', { token: tok, body: { ticker: 'GSPA', text: '  가즈아 <b>  ' } });
+  assert.equal(bd.posts[0].text, '가즈아 <b>'); assert.equal(bd.posts[0].pid, meP.id);
+  assert.match((await J('/gspi/board', { token: tok, body: { ticker: 'GSPA', text: '도배' } })).error, /너무 빨라요/);
+  assert.deepEqual((await J('/gspi/board?ticker=GSPC')).posts, []);
+  assert.equal((await J('/gspi/board', { token: strangerTok, body: { del: bd.posts[0].id } })).status, 400);
+  assert.deepEqual((await J('/gspi/board', { token: adminTok, body: { del: bd.posts[0].id } })).posts, []);
 
   // 레버리지 5배와 청산: 기준 2645점 · 5290 BP (위에서 직접 정한 가격)
   const rankNow = { tier: 'DIAMOND', rank: 'II', leaguePoints: 45 };

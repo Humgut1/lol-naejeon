@@ -108,6 +108,12 @@ export async function handleGspi(request, env, deps) {
   if (!hasBank(env)) return reply(503, { error: '포인트 저장소가 아직 준비되지 않았어요' });
   try {
     if (path === '/gspi/state') return reply(200, { ...(await bank(env, 'state')), config: await getConfig(env), login: !!env.DISCORD_CLIENT_SECRET });
+    // 종목토론방: 읽기는 누구나
+    if (path === '/gspi/board' && request.method === 'GET') {
+      const ticker = url.searchParams.get('ticker');
+      if (!TICKERS.some((t) => t.id === ticker)) return reply(400, { error: '없는 종목이에요' });
+      return reply(200, await bank(env, 'posts', { ticker }));
+    }
     const uid = await checkSession(env, (request.headers.get('authorization') ?? '').replace(/^Bearer /, ''));
     if (!uid) return reply(401, { error: '로그인이 필요해요' });
     const admin = isAdmin(env, uid);
@@ -128,6 +134,17 @@ export async function handleGspi(request, env, deps) {
       const all = body.side === 'sell' && body.all === true, qty = all ? null : num(body.qty, 1, 1e6);
       if (!all && qty < minSh) return reply(400, { error: `최소 ${minSh}주부터 거래할 수 있어요` });
       return reply(200, await bank(env, 'trade', { pid: p.id, ticker: body.ticker, side: body.side, ...(all ? { all } : { shares: qty * 1e6 }), fee }));
+    }
+    // 종목토론방: 쓰기는 등록한 선수만, 지우기는 쓴 사람이나 관리자
+    if (path === '/gspi/board') {
+      const p = await player();
+      if (body.del != null) return reply(200, await bank(env, 'postDel', { id: num(body.del, 1, 1e12), pid: p?.id ?? '', admin }));
+      if (!p) return reply(403, { error: '내전 선수로 등록한 사람만 글을 쓸 수 있어요. 디스코드에서 /등록 을 먼저 해주세요.' });
+      if (!TICKERS.some((t) => t.id === body.ticker)) return reply(400, { error: '없는 종목이에요' });
+      const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
+      if (!text) return reply(400, { error: '글을 적어주세요' });
+      if (text.length > 200) return reply(400, { error: '200자까지 쓸 수 있어요' });
+      return reply(200, await bank(env, 'post', { ticker: body.ticker, pid: p.id, text }));
     }
     if (path === '/gspi/admin') {
       if (!admin) return reply(403, { error: '관리자만 쓸 수 있어요' });

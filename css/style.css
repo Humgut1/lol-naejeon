@@ -450,3 +450,12 @@ button.fame:hover { transform: translateY(-2px); background: var(--carrot-weak);
 .mn { flex: 1; min-width: 0; display: flex; flex-direction: column; } .mn small, .mr small { font-size: 11.5px; color: var(--fg-mute); }
 .mr { display: flex; flex-direction: column; align-items: flex-end; } .mr b { font-size: 16px; } .mr small.up { color: var(--up); } .mr small.down { color: var(--down); }
 .pl-mmr { display: inline-flex; align-items: center; gap: 5px; background: var(--layer); border-radius: 999px; padding: 3px 10px 3px 10px; font-size: 12.5px; }
+
+/* ---------- 종목토론방 ---------- */
+.bd-in { display: flex; gap: 8px; margin: 10px 0 6px; }
+.bd-in input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--stroke); border-radius: 10px; background: var(--layer); color: inherit; font: inherit; }
+.bd-row { padding: 10px 2px; border-bottom: 1px solid var(--stroke); } .bd-row:last-child { border-bottom: 0; }
+.bd-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.bd-own { font-size: 11px; font-weight: 700; color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); border-radius: 999px; padding: 1px 8px; }
+.bd-del { margin-left: auto; font-size: 11.5px; color: var(--fg-mute); }
+.bd-row p { margin: 4px 0 0; word-break: break-word; }

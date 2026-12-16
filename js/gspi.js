@@ -33,7 +33,9 @@ export async function load(force = false) {
   } catch (e) { G.err = e.message; G.at = 0; } // 실패했으면 다음에 바로 다시 시도해요
   C.render();
 }
-export function init(ctx) { C = ctx; grabSession(); load(); setInterval(() => { if (location.hash.startsWith('#/gspi') && !document.hidden) load(); }, 60000); }
+export function init(ctx) { C = ctx; grabSession(); load();
+  document.addEventListener('input', (ev) => { if (ev.target.id === 'bd-text') G.draft = ev.target.value; });
+  document.addEventListener('keydown', (ev) => { if (ev.target.id === 'bd-text' && ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); sendPost(ev.target.dataset.id); } }); setInterval(() => { if (location.hash.startsWith('#/gspi') && !document.hidden) load(); }, 60000); }
 // 로그인하고 돌아왔을 때(#/gspi?s=…) 표식을 기억하고 주소에서는 지워요.
 export function grabSession() {
   const [path, query] = location.hash.split('?'), q = new URLSearchParams(query ?? '');
@@ -182,7 +184,44 @@ function viewTicker(id) {
       <p class="small muted" style="margin-top:8px">쓸 수 있는 BP <b class="num">${n(G.me.bal)}</b>${isOpen() ? '' : ` · ${openText()} 개장`}</p>` : `<div class="ghero" style="margin-top:14px"><span class="small muted">거래하려면 로그인해 주세요</span>${G.me ? '' : loginBtn()}</div>`}
   </section>
   ${h ? `<section class="card"><h2>내 주식</h2><div class="gsplit num" style="margin-top:8px"><span>가진 수량 <b>${sh(h.sh)}주</b></span><span>지금 가치 <b>${n(val)}</b></span><span>산 금액 <b>${n(h.cost)}</b></span><span>손익 <b class="${tone(val - h.cost)}">${sign(val - h.cost)} (${h.cost ? (((val - h.cost) / h.cost) * 100).toFixed(1) : '0.0'}%)</b></span></div></section>` : ''}
+  ${board(id)}
   <section class="card"><h2>최근 거래</h2>${trades.length ? trades.map((r) => ledgerRow(r, true)).join('') : '<p class="empty">아직 거래가 없어요</p>'}</section>`;
+}
+
+/* ---------- 종목토론방 ---------- */
+const BD = {}; // 종목별 { at, posts, err }
+async function loadBoard(id, force = false) {
+  const b = (BD[id] ??= { at: 0, posts: null });
+  if (!force && Date.now() - b.at < 20000) return;
+  b.at = Date.now();
+  try { b.posts = (await call('/gspi/board?ticker=' + id)).posts; b.err = ''; } catch (e) { b.err = e.message; b.posts ??= []; }
+  if (location.hash.startsWith('#/gspi/' + id) && document.activeElement?.id !== 'bd-text') C.render();
+  else if (C.$('#bd-list')) C.$('#bd-list').innerHTML = boardList(id);
+}
+function boardList(id) {
+  const b = BD[id];
+  if (!b?.posts) return '<p class="empty">불러오는 중…</p>';
+  if (b.err && !b.posts.length) return '<p class="empty">토론방을 불러오지 못했어요</p>';
+  const held = Object.fromEntries(G.state.holdings.filter((r) => r[1] === id).map((r) => [r[0], r[2]]));
+  return b.posts.length ? b.posts.map((r) => `<div class="bd-row"><div class="bd-h"><b>${C.esc(pname(r.pid))}</b>${held[r.pid] ? `<span class="bd-own num">${sh(held[r.pid])}주 주주</span>` : ''}<span class="small muted num">${when(r.ts)}</span>${G.me && (G.me.admin || G.me.pid === r.pid) ? `<button class="bd-del" data-act="bdel" data-id="${id}|${r.id}" aria-label="지우기">지우기</button>` : ''}</div><p>${C.esc(r.text)}</p></div>`).join('') : '<p class="empty">아직 글이 없어요. 첫 글을 남겨보세요</p>';
+}
+function board(id) {
+  loadBoard(id);
+  return `<section class="card"><div class="row between"><h2>종목토론방</h2><button class="${C.btn('sm')}" data-act="bfresh" data-id="${id}">새로고침</button></div>
+    ${G.me?.pid ? `<div class="bd-in"><input id="bd-text" data-id="${id}" maxlength="200" placeholder="${tk(id).name} 이야기를 남겨보세요 (200자)" value="${C.esc(G.draft ?? '')}" autocomplete="off"><button class="${C.btn('primary')}" data-act="bsend" data-id="${id}">올리기</button></div>` : `<p class="small muted" style="margin-top:6px">${G.me ? '내전 선수로 등록하면 글을 쓸 수 있어요' : '로그인하면 글을 쓸 수 있어요'}</p>`}
+    <div id="bd-list">${boardList(id)}</div></section>`;
+}
+async function sendPost(id) {
+  const text = (C.$('#bd-text')?.value ?? '').trim();
+  if (!text) { C.toast('글을 적어주세요'); return; }
+  if (G.busy) return; G.busy = true;
+  try { BD[id] = { at: Date.now(), posts: (await call('/gspi/board', { ticker: id, text })).posts }; G.draft = ''; C.render(); }
+  catch (e) { C.toast(e.message); }
+  G.busy = false;
+}
+async function delPost(key) {
+  const [id, pid] = key.split('|');
+  try { BD[id] = { at: Date.now(), posts: (await call('/gspi/board', { del: +pid })).posts }; C.render(); C.toast('지웠어요'); } catch (e) { C.toast(e.message); }
 }
 
 export function view(sub) {
@@ -281,6 +320,9 @@ export const ACT = {
   gadd: (k) => { const el = C.$('#gamt'), max = maxQty(); el.value = k === 'max' ? max : Math.min(Math.max(max, 1), Math.floor(+el.value || 0) + +k);
     G.trade.all = G.trade.side === 'sell' && k === 'max'; estimate(); return false; },
   gsend: () => { sendTrade(); return false; },
+  bsend: (id) => { sendPost(id); return false; },
+  bdel: (key) => { delPost(key); return false; },
+  bfresh: (id) => { loadBoard(id, true); return false; },
   arefresh: () => { admin({ action: 'refresh' }, (r) => (r.ok ? '가격을 새로 받아왔어요' : '받아오지 못했어요: ' + Object.values(r.errors)[0])); return false; },
   aprice: (id) => { admin({ action: 'price', ticker: id, price: +val('ap-' + id) }, () => '가격을 바꿨어요'); return false; },
   aresync: () => { admin({ action: 'resync' }, (r) => `경기 포인트 ${r.rows}건을 다시 계산했어요`); return false; },

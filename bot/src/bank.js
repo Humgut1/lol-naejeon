@@ -10,6 +10,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS ledger_ref ON ledger (ref)',
   'CREATE TABLE IF NOT EXISTS ticks (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, ts INTEGER NOT NULL, price INTEGER NOT NULL, info TEXT)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
+  'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, pid TEXT NOT NULL, ts INTEGER NOT NULL, text TEXT NOT NULL, del INTEGER NOT NULL DEFAULT 0)',
 ];
 const bad = (msg) => { throw new Error(msg); };
 const int = (v) => (Number.isSafeInteger(Math.round(+v)) ? Math.round(+v) : bad('숫자가 이상해요'));
@@ -105,6 +106,23 @@ export class Bank {
       status: this.kv('status'),
       bases: Object.fromEntries(Object.keys(prices).map((t) => [t, { ...(this.kv('base:' + t) ?? {}), now: this.kv('score:' + t) }])),
     };
+  }
+
+  /* ---------- 종목토론방 ---------- */
+  op_posts({ ticker }) { return { posts: this.all('SELECT id, pid, ts, text FROM posts WHERE ticker = ? AND del = 0 ORDER BY id DESC LIMIT 100', ticker) }; }
+  op_post({ ticker, pid, text }) {
+    const now = Date.now(), lastTs = this.all('SELECT MAX(ts) AS t FROM posts WHERE pid = ?', pid)[0].t ?? 0;
+    if (now - lastTs < 3000) bad('너무 빨라요. 잠깐 뒤에 다시 올려주세요');
+    this.run('INSERT INTO posts (ticker, pid, ts, text) VALUES (?, ?, ?, ?)', ticker, pid, now, text);
+    return this.op_posts({ ticker });
+  }
+  // 글 지우기: 쓴 사람이나 관리자만
+  op_postDel({ id, pid, admin }) {
+    const r = this.all('SELECT ticker, pid FROM posts WHERE id = ? AND del = 0', int(id))[0];
+    if (!r) bad('없는 글이에요');
+    if (!admin && r.pid !== pid) bad('내가 쓴 글만 지울 수 있어요');
+    this.run('UPDATE posts SET del = 1 WHERE id = ?', int(id));
+    return this.op_posts({ ticker: r.ticker });
   }
 
   /* ---------- 거래 ---------- */
