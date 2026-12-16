@@ -232,5 +232,20 @@
     "alts": [
       "건생마#KR1"
     ]
+  },
+  {
+    "id": "p34",
+    "discordId": "531814327880253440",
+    "name": "강보리",
+    "tier": "에메랄드",
+    "main": "ADC",
+    "sub": "MID",
+    "riotId": "IIrregular#KR1",
+    "champs": [
+      "제드",
+      "야스오",
+      "르블랑"
+    ],
+    "division": "I"
   }
 ]
