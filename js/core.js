@@ -16,7 +16,7 @@ export const tierLabel = (p) => (!p.tier ? '미등록' : p.division ? `${p.tier}
 export function computeStats(players, matches, R, only = null) {
   const st = {};
   for (const p of players) {
-    st[p.id] = { g: 0, w: 0, k: 0, d: 0, a: 0, kg: 0, pos: {}, champ: {}, duo: {}, form: [], dmg: 0, dg: 0, mvp: { dmg: 0, tank: 0, care: 0 }, quadra: 0, penta: 0,
+    st[p.id] = { g: 0, w: 0, k: 0, d: 0, a: 0, kg: 0, pos: {}, champ: {}, duo: {}, form: [], dmg: 0, dg: 0, taken: 0, heal: 0, cs: 0, gold: 0, vision: 0, dur: 0, tk: 0, mvp: { dmg: 0, tank: 0, care: 0 }, quadra: 0, penta: 0,
       score: tierScore(p), pg: { sr: { g: 0, w: 0 }, aram: { g: 0, w: 0 } } };
   }
   const bump = (o, key, win) => { const x = (o[key] ??= { g: 0, w: 0 }); x.g++; if (win) x.w++; };
@@ -31,8 +31,8 @@ export function computeStats(players, matches, R, only = null) {
       const x = st[e.player];
       x.g++; if (s.win) x.w++;
       x.form.push(s.win);
-      if (e.k != null) { x.k += e.k; x.d += e.d; x.a += e.a; x.kg++; }
-      if (e.dmg != null) { x.dmg += e.dmg; x.dg++; }
+      if (e.k != null) { x.k += e.k; x.d += e.d; x.a += e.a; x.kg++; x.tk += m.teams[s.side].reduce((n, t) => n + (t.k ?? 0), 0); } // tk = 우리 팀 킬 합 (킬 관여율용)
+      if (e.dmg != null) { x.dmg += e.dmg; x.dg++; x.taken += e.taken ?? 0; x.heal += e.heal ?? 0; x.cs += e.cs ?? 0; x.gold += e.gold ?? 0; x.vision += e.vision ?? 0; x.dur += m.duration ?? 0; }
       if (e.multi === 4) x.quadra++; else if (e.multi >= 5) x.penta++;
       if (e.pos) bump(x.pos, e.pos, s.win);
       if (e.champion) bump(x.champ, e.champion, s.win);
