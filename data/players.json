@@ -271,5 +271,20 @@
       "그레이브즈"
     ],
     "division": "I"
+  },
+  {
+    "id": "p36",
+    "discordId": "766553788437626921",
+    "name": "김동현",
+    "tier": "다이아",
+    "main": "TOP",
+    "sub": "ADC",
+    "riotId": "야 꿀벌 왜 울어#KR1",
+    "champs": [
+      "잭스",
+      "아트록스",
+      "나르"
+    ],
+    "division": "III"
   }
 ]
