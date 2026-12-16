@@ -4,7 +4,7 @@
 
 디자인은 당근 공식 [SEED Design](https://seed-design.io) 패키지(`@seed-design/css`)의 토큰과 컴포넌트 스타일을 사용합니다.
 
-> 선수와 전적은 실제 내전 기록입니다. 봇 테스트용 샘플은 `bot/fixtures/` 에 따로 있어요 (`node scripts/seed-sample.mjs`로 다시 만들 수 있어요).
+> 선수와 전적은 실제 내전 기록이고, 봇이 `main` 브랜치에 자동으로 커밋합니다. 직접 고칠 때는 먼저 최신 내용을 받으세요. 봇 테스트용 샘플은 `bot/fixtures/` 에 따로 있어요 (`node scripts/seed-sample.mjs`로 다시 만들 수 있어요).
 
 ## 기능
 
@@ -17,15 +17,37 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `data/players.json` | `id`, `name`, `tier`, `division`(선택), `champs`(선택, 주 챔피언), `main`/`sub`(TOP·JGL·MID·ADC·SUP) |
-| `data/matches.json` | `id`, `date`, `ruleset`, `winner`(blue·red), `duration`(초), `teams.blue/red[]` = `player`, `pos`, `champion`, `k`, `d`, `a` |
+| `data/players.json` | `id`, `name`, `tier`, `division`(선택), `champs`(선택, 주 챔피언), `main`/`sub`(TOP·JGL·MID·ADC·SUP), `discordId`, `riotId`. 리플레이로만 기록된 미등록 선수는 `guest: true` |
+| `data/matches.json` | `id`, `date`, `ruleset`, `winner`(blue·red), `duration`(초), `teams.blue/red[]` = `player`, `pos`, `champion`, `k`, `d`, `a` (리플레이로 등록하면 `dmg`, `taken`, `heal`, `cs`, `gold`, `vision`, `multi` 도) |
 | `data/rulesets.json` | `pool`(sr·aram·null=통계 제외), `method`(tier·captain), `positions`(prefer·none·random·offrole) |
 
 팀 밸런싱 점수는 티어로만 정합니다. 경기 결과로 오르내리는 점수(Elo/MMR)는 없습니다.
 
-## 다음 단계 (디스코드 봇)
+## 디스코드 봇
 
-봇이 결과 스크린샷을 읽어 `data/matches.json`에 경기를 추가(커밋)하면 사이트는 자동으로 갱신됩니다.
+`bot/` 폴더의 Cloudflare Worker예요. 상시 서버 없이 명령어·버튼 요청에만 반응하고, 기록은 이 저장소의 `data/*.json`에 커밋해요. 커밋되면 사이트는 1~2분 뒤 자동으로 갱신돼요.
+
+| 명령어 | 하는 일 |
+| --- | --- |
+| `/등록` | 선수 등록·수정. 롤닉네임(`이름#태그`)을 넣으면 티어와 주 챔피언을 자동으로 불러와요 |
+| `/내전` | 참가자를 골라 팀을 짜고, 승패 버튼으로 기록(취소 가능) |
+| `/모집` | 참가·취소 버튼으로 선착순 10명, 나머지는 대기 |
+| `/리플레이` | 리플레이 올리기 링크 받기 (12시간, 나에게만 보임) |
+| `/랭킹` | 협곡/칼바람 승수 상위 10명 |
+
+### 봇 배포
+
+```
+cd bot
+npm install
+npm test          # 디스코드·GitHub를 흉내 낸 테스트
+npm run deploy    # Cloudflare에 배포
+```
+
+- 비밀 값은 파일에 적지 말고 `npx wrangler secret put <이름>` 이나 Cloudflare 대시보드로 넣어요: `GITHUB_TOKEN`, `DISCORD_TOKEN`, `RIOT_API_KEY`, `RESULT_WEBHOOK`(선택).
+- 비밀이 아닌 설정(저장소, 브랜치, 사이트 주소, 디스코드 앱 ID·공개 키)은 `bot/wrangler.toml`에 있어요.
+- 룰을 추가했거나 명령어를 바꿨으면 봇 주소 뒤에 `/register` 를 붙여 한 번 열거나 `npm run register` 로 슬래시 명령어를 다시 등록해요.
+- 사이트가 리플레이를 보내는 봇 주소는 `js/app.js` 맨 위 `BOT` 에 있어요.
 
 ## 로컬에서 보기
 
