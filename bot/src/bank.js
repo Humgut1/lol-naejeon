@@ -102,7 +102,7 @@ export class Bank {
       trades: this.all("SELECT ts, pid, kind, amount, ticker, shares, price FROM ledger WHERE kind IN ('buy', 'sell', 'liq') ORDER BY id DESC LIMIT 30"),
       earn: this.all("SELECT ref, pid, amount, memo FROM ledger WHERE kind = 'earn'").map((r) => [r.ref, r.pid, r.amount, r.memo]),
       // 사람별로 어디서 얼마가 생겼는지: 내전(earn) · 거래(trade = 판 돈 − 산 돈) · 관리자(admin) · 거래 횟수(n)
-      sums: Object.fromEntries(this.all("SELECT pid, SUM(CASE WHEN kind = 'earn' THEN amount ELSE 0 END) AS earn, SUM(CASE WHEN kind IN ('buy', 'sell', 'liq') THEN amount ELSE 0 END) AS trade, SUM(CASE WHEN kind = 'admin' THEN amount ELSE 0 END) AS admin, SUM(CASE WHEN kind IN ('buy', 'sell') THEN 1 ELSE 0 END) AS n FROM ledger GROUP BY pid").map((r) => [r.pid, { earn: r.earn, trade: r.trade, admin: r.admin, n: r.n }])),
+      sums: Object.fromEntries(this.all("SELECT pid, SUM(CASE WHEN kind = 'earn' AND ref != 'start' THEN amount ELSE 0 END) AS earn, SUM(CASE WHEN kind = 'earn' AND ref = 'start' THEN amount ELSE 0 END) AS start, SUM(CASE WHEN kind IN ('buy', 'sell', 'liq') THEN amount ELSE 0 END) AS trade, SUM(CASE WHEN kind = 'admin' THEN amount ELSE 0 END) AS admin, SUM(CASE WHEN kind IN ('buy', 'sell') THEN 1 ELSE 0 END) AS n FROM ledger GROUP BY pid").map((r) => [r.pid, { earn: r.earn, start: r.start, trade: r.trade, admin: r.admin, n: r.n }])),
       status: this.kv('status'),
       bases: Object.fromEntries(Object.keys(prices).map((t) => [t, { ...(this.kv('base:' + t) ?? {}), now: this.kv('score:' + t) }])),
     };
@@ -157,10 +157,15 @@ export class Bank {
 
   /* ---------- 포인트 지급 ---------- */
   // 경기에서 받은 포인트를 다시 맞춰요: 그 경기(mids)의 예전 줄을 지우고 새로 넣어요. all 이면 전체를 다시.
-  op_syncEarn({ mids = [], rows = [], all = false }) {
+  // start = { amount, pids, ts }: 등록한 사람마다 시작 포인트 한 줄(ref 'start'). 아직 없는 사람에게만 넣어요 (all 이면 전부 지우고 다시).
+  op_syncEarn({ mids = [], rows = [], all = false, start = null }) {
     if (all) this.run("DELETE FROM ledger WHERE kind = 'earn'");
     else for (const id of mids) this.run("DELETE FROM ledger WHERE kind = 'earn' AND ref = ?", id);
     for (const r of rows) this.run('INSERT INTO ledger (pid, ts, kind, amount, ref, memo) VALUES (?, ?, ?, ?, ?, ?)', r.pid, int(r.ts), 'earn', int(r.amount), r.ref, r.memo ?? null);
+    if (start && int(start.amount) > 0) {
+      const has = new Set(this.all("SELECT pid FROM ledger WHERE kind = 'earn' AND ref = 'start'").map((r) => r.pid));
+      for (const pid of start.pids ?? []) if (!has.has(pid)) this.run('INSERT INTO ledger (pid, ts, kind, amount, ref, memo) VALUES (?, ?, ?, ?, ?, ?)', pid, int(start.ts), 'earn', int(start.amount), 'start', '시작 포인트');
+    }
     return { rows: rows.length };
   }
   op_adjust({ pid, amount, memo = '', by = '' }) {

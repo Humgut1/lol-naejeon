@@ -28,11 +28,13 @@ export const isAdmin = (env, uid) => String(env.ADMIN_IDS ?? '').split(',').map(
 /* ---------- 경기에서 받는 포인트 ---------- */
 export const getConfig = async (env) => bpConfig((await bank(env, 'kvGet', { k: 'config' })).v);
 // matches 에 든 경기들의 포인트를 다시 계산해서 넣어요. all 이면 전체를 지우고 다시, 아니면 mids 경기만.
-export async function syncEarn(env, matches, R, { mids = null, all = false } = {}) {
+// players 를 주면 등록한 사람(미등록 제외)에게 시작 포인트도 챙겨줘요.
+export async function syncEarn(env, matches, R, { mids = null, all = false, players = null } = {}) {
   const cfg = await getConfig(env);
+  const start = players && cfg.start > 0 ? { amount: cfg.start, ts: cfg.since, pids: players.filter((p) => !p.guest).map((p) => p.id) } : null;
   const list = all ? matches : matches.filter((m) => mids.includes(m.id));
   const rows = list.flatMap((m) => matchBP(m, R, cfg).map((r) => ({ ...r, ref: m.id, ts: Date.parse(m.date) || Date.now() })));
-  return bank(env, 'syncEarn', { mids: mids ?? [], rows, all });
+  return bank(env, 'syncEarn', { mids: mids ?? [], rows, all, start });
 }
 
 /* ---------- 가격: 솔랭 점수 ---------- */
@@ -93,6 +95,8 @@ function cleanConfig(c) {
   out.lev = num(c?.lev ?? BP_DEFAULT.lev, 1, 20, false);
   out.minSh = num(c?.minSh ?? BP_DEFAULT.minSh, 1, 1000);
   out.open = num(c?.open ?? BP_DEFAULT.open, 0, 4e12);
+  out.start = num(c?.start ?? BP_DEFAULT.start, 0, 1e6);
+  out.since = num(c?.since ?? BP_DEFAULT.since, 0, 4e12);
   return out;
 }
 
@@ -160,7 +164,7 @@ export async function handleGspi(request, env, deps) {
     if (path === '/gspi/admin') {
       if (!admin) return reply(403, { error: '관리자만 쓸 수 있어요' });
       const a = body.action;
-      const resync = async () => { const all = await deps.loadAll(env); return syncEarn(env, all.matches, all.R, { all: true }); };
+      const resync = async () => { const all = await deps.loadAll(env); return syncEarn(env, all.matches, all.R, { all: true, players: all.players }); };
       if (a === 'config') {
         const before = (await getConfig(env)).lev, next = cleanConfig(body.config);
         await bank(env, 'kvSet', { k: 'config', v: next });
@@ -195,10 +199,12 @@ export async function handleGspi(request, env, deps) {
 // 10분마다: 가격 갱신. 처음 한 번은 지금까지의 경기 포인트를 모두 넣어요.
 export async function onCron(env, deps) {
   if (!hasBank(env)) return;
-  if (!(await bank(env, 'kvGet', { k: 'earnInit3' })).v) {
+  if (!(await bank(env, 'kvGet', { k: 'earnInit4' })).v) {
     const all = await deps.loadAll(env);
-    await syncEarn(env, all.matches, all.R, { all: true });
-    await bank(env, 'kvSet', { k: 'earnInit3', v: Date.now() });
+    await syncEarn(env, all.matches, all.R, { all: true, players: all.players });
+    await bank(env, 'kvSet', { k: 'earnInit4', v: Date.now() });
+  } else { // 새로 등록한 사람에게 시작 포인트 챙겨주기
+    try { await syncEarn(env, [], {}, { mids: [], players: (await deps.read(env, 'players')).data }); } catch (e) { console.log('시작 포인트 반영 실패', e.message); }
   }
   await refreshPrices(env);
 }

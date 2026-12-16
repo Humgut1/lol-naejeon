@@ -326,7 +326,9 @@ assert.match(r.data.content, /🥇/);
 
   // 대시보드용 합계: 2주를 5290에 사서 1주 5290 + 1주 5290 에 팔았으니 투자 이익 5290
   pub = await J('/gspi/state');
-  assert.deepEqual([pub.sums[meP.id].trade, pub.sums[meP.id].admin, pub.sums[meP.id].n, pub.sums[meP.id].earn], [5290, 10000, 3, me.bal]);
+  assert.deepEqual([pub.sums[meP.id].trade, pub.sums[meP.id].admin, pub.sums[meP.id].n, pub.sums[meP.id].earn + pub.sums[meP.id].start], [5290, 10000, 3, me.bal]);
+  assert.equal(pub.sums[meP.id].start, 5000, '등록한 사람은 시작 포인트 5000'); assert.equal(pub.earn.filter(([ref, pid]) => ref === 'start' && pid === meP.id).length, 1);
+  assert.deepEqual(matchBP({ source: 'replay', date: '2026-12-15T12:00:00+09:00', ruleset: 'standard', winner: 'blue', teams: { blue: [{ player: 'a' }], red: [{ player: 'b' }] } }, R), [], '시작 날짜 전 경기는 포인트가 없어요');
 
   // 관리자: 지급 · 설정 변경(전체 다시 계산) · 원장
   assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'adjust', pid: meP.id, amount: 500, memo: '이벤트' } })).bal, t.bal + 500);

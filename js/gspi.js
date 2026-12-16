@@ -141,7 +141,7 @@ function myCard() {
 
 function ledgerRow(r, who = false) {
   const m = r.ref && C.S.matches.find((x) => x.id === r.ref), rule = m && C.S.R[m.ruleset];
-  const what = r.kind === 'earn' ? `${rule ? `${rule.emoji} ${C.esc(rule.name)}` : '내전'}<small>${C.esc(r.memo ?? '')}</small>`
+  const what = r.kind === 'earn' && r.ref === 'start' ? '🎁 시작 포인트' : r.kind === 'earn' ? `${rule ? `${rule.emoji} ${C.esc(rule.name)}` : '내전'}<small>${C.esc(r.memo ?? '')}</small>`
     : r.kind === 'buy' || r.kind === 'sell' ? `${tk(r.ticker)?.name ?? r.ticker} ${r.kind === 'buy' ? '사기' : '팔기'}<small class="num">${sh(Math.abs(r.shares))}주 · 1주 ${n(r.price)}${r.memo ? ' · ' + C.esc(r.memo) : ''}</small>`
     : r.kind === 'liq' ? `💥 ${tk(r.ticker)?.name ?? r.ticker} 청산<small class="num">${sh(Math.abs(r.shares))}주가 사라졌어요</small>`
     : `관리자 ${r.amount >= 0 ? '지급' : '차감'}<small>${C.esc(r.memo ?? '')}</small>`;
@@ -301,11 +301,12 @@ export function viewAdmin() {
 
   if (tab === 'bp') return head + `<section class="card"><h2>사람별 포인트</h2><p class="sub">✏️ 를 누르면 그 사람에게 포인트를 주거나 뺄 수 있어요 (이벤트 상금 · 벌점).</p>
     <div class="atable">${people.filter((p) => !p.guest || G.state.balances[p.id]).sort((a, b) => (G.state.balances[b.id] ?? 0) - (G.state.balances[a.id] ?? 0)).map((p) => { const x = G.state.sums?.[p.id] ?? {};
-      return `<div class="aline"><span class="an"><b>${C.esc(p.name)}</b><small>${p.guest ? '미등록' : C.esc(p.tier ?? '')}</small></span><span class="small muted num">내전 ${n(x.earn ?? 0)}${x.admin ? ` · 관리자 ${sign(x.admin)}` : ''}</span><b class="num">${n(G.state.balances[p.id] ?? 0)} BP</b><button class="apen" data-act="abpedit" data-id="${p.id}" aria-label="${C.esc(p.name)} 포인트 고치기">✏️</button></div>`; }).join('')}</div>
+      return `<div class="aline"><span class="an"><b>${C.esc(p.name)}</b><small>${p.guest ? '미등록' : C.esc(p.tier ?? '')}</small></span><span class="small muted num">내전 ${n(x.earn ?? 0)}${x.start ? ` · 시작 ${n(x.start)}` : ''}${x.admin ? ` · 관리자 ${sign(x.admin)}` : ''}</span><b class="num">${n(G.state.balances[p.id] ?? 0)} BP</b><button class="apen" data-act="abpedit" data-id="${p.id}" aria-label="${C.esc(p.name)} 포인트 고치기">✏️</button></div>`; }).join('')}</div>
   </section>
   <section class="card"><h2>포인트 규칙</h2><p class="sub">저장하면 지금까지의 모든 경기 포인트를 새 규칙으로 다시 계산해요.</p>
     <div class="agrid">${Object.entries(BP_KO).map(([k, label]) => field('ac-' + k, label, cfg[k])).join('')}
-      ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}</div>
+      ${field('ac-m-sr', '협곡 배수', cfg.mult.sr, 0.1)}${field('ac-m-aram', '칼바람 배수', cfg.mult.aram, 0.1)}${field('ac-m-none', '통계 제외 룰 배수', cfg.mult.none, 0.1)}${field('ac-start', '시작 포인트 (등록한 사람)', cfg.start, 100)}
+      <label class="afield"><span>이 날부터 한 경기만 포인트</span><input id="ac-since" type="date" value="${new Date(cfg.since + 9 * 3600e3).toISOString().slice(0, 10)}" style="width:auto"></label></div>
     <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="aconfig">규칙 저장</button><button class="${C.btn()}" data-act="aresync">포인트만 다시 계산</button></div>
   </section>`;
 
@@ -372,7 +373,7 @@ export const ACT = {
   aconfig: () => {
     const cur = bpConfig(G.state.config), has = (id) => !!C.$('#' + id); // 탭에 보이는 칸만 읽고, 나머지는 지금 값 그대로
     const config = { ...cur, mult: { ...cur.mult } };
-    if (has('ac-m-sr')) { config.mult = { sr: +val('ac-m-sr'), aram: +val('ac-m-aram'), none: +val('ac-m-none') }; for (const k of Object.keys(BP_KO)) config[k] = +val('ac-' + k); }
+    if (has('ac-m-sr')) { config.mult = { sr: +val('ac-m-sr'), aram: +val('ac-m-aram'), none: +val('ac-m-none') }; for (const k of Object.keys(BP_KO)) config[k] = +val('ac-' + k); config.start = +val('ac-start'); config.since = Date.parse(val('ac-since') + 'T00:00:00+09:00'); }
     if (has('ac-fee')) Object.assign(config, { fee: +val('ac-fee') / 100, lev: +val('ac-lev'), minSh: +val('ac-min'), open: new Date(val('ac-open')).getTime() || 0 });
     admin({ action: 'config', config }, (r) => `저장했어요 · 경기 포인트 ${r.rows}건 다시 계산`); return false;
   },
