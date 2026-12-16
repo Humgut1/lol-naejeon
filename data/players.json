@@ -143,17 +143,18 @@
   },
   {
     "id": "p30",
-    "name": "이진규",
-    "riotId": "피자스쿨포테이토#갈릭디핑",
+    "name": "임세준",
+    "riotId": "skgalleon#jeon",
     "discordId": "363306211740745740",
-    "tier": "마스터",
-    "main": "ADC",
+    "tier": "다이아",
+    "main": "TOP",
     "sub": "MID",
     "champs": [
-      "카이사",
-      "이즈리얼",
-      "루시안"
-    ]
+      "야스오",
+      "탈론",
+      "제드"
+    ],
+    "division": "III"
   },
   {
     "id": "p31",
