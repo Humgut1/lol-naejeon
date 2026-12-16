@@ -1,5 +1,5 @@
 // 내전 도우미 — 빌드 없이 돌아가는 정적 앱. 데이터는 data/*.json 에서 읽어요.
-import { POS, POS_KO, MVP_KO, tierLabel, computeStats, computeMMR, mmrConfig, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, computeMMR, mmrConfig, isReplay, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
 import { readRofl } from './rofl.js';
 import * as GS from './gspi.js';
 import { view as viewGuide } from './guide.js';
@@ -78,7 +78,7 @@ async function loadChampions() {
   } catch { /* 아이콘 없이 계속 */ }
 }
 const champIcon = (name) => (S.champ?.[name] ? '<img class="cicon" src="' + S.champ[name] + '" alt="" loading="lazy">' : '');
-const allMatches = () => [...S.matches, ...S.local].sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || String(a.id).localeCompare(String(b.id)));
+const allMatches = () => S.matches.filter(isReplay).sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || String(a.id).localeCompare(String(b.id)));
 const saveLocal = () => { localStorage.setItem(LS, JSON.stringify(S.local)); compute(); };
 
 /* ---------- 통계 · 밸런싱 (로직은 core.js) ---------- */
@@ -150,9 +150,7 @@ function viewResult(rule) {
     <div class="row" style="margin-top:14px">
       <button class="${btn('sm')}" data-act="copy">📋 디스코드용 복사</button>
       <span style="flex:1"></span>
-      <span class="small muted">경기 끝났나요?</span>
-      <button class="${btn('sm')}" data-act="win" data-id="blue">🟦 블루 승</button>
-      <button class="${btn('sm')}" data-act="win" data-id="red">🟥 레드 승</button>
+      <span class="small muted">경기가 끝나면 전적 탭에서 리플레이를 올려 주세요. 리플레이로만 기록돼요.</span>
     </div>
   </section>`;
 }

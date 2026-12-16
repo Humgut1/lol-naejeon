@@ -27,6 +27,8 @@ export const tierLabel = (p) => (!p.tier ? '미등록' : p.division ? `${p.tier}
 
 // R = 룰 id → 룰. pool 이 없는 룰(통계 제외)의 경기는 아예 세지 않아요.
 // only: 'sr' | 'aram' 을 주면 그 종류의 경기만 집계해요 (협곡 기록과 칼바람 기록을 따로 볼 때).
+// 리플레이로 올라온 경기만 전적 · 통계 · BP · 레이팅에 넣어요 (사용자 결정 2026-12-16)
+export const isReplay = (m) => m.source === 'replay';
 export function computeStats(players, matches, R, only = null) {
   const st = {};
   for (const p of players) {
@@ -35,7 +37,7 @@ export function computeStats(players, matches, R, only = null) {
       score: tierScore(p), pg: { sr: { g: 0, w: 0 }, aram: { g: 0, w: 0 } } };
   }
   const bump = (o, key, win) => { const x = (o[key] ??= { g: 0, w: 0 }); x.g++; if (win) x.w++; };
-  for (const m of [...matches].sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
+  for (const m of matches.filter(isReplay).sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
     const pool = R[m.ruleset]?.pool ?? null;
     if (!pool || (only && pool !== only)) continue;
     const best = mvp(m);

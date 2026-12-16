@@ -51,10 +51,9 @@ function teamMessage(rule, option, optIndex, ids) {
   const line = (t) => t.members.map((m) => `${m.pos ? `\`${POS_KO[m.pos]}\` ` : ''}**${m.p.name}** (${tierLabel(m.p)})`).join(withPos ? '\n' : ' · ');
   const order = [...option.blue.members, ...option.red.members].map((m) => m.p.id).join(',');
   return {
-    content: `${rule.emoji} **${rule.name}** · ${optIndex + 1}안\n\n🟦 **블루**\n${line(option.blue)}\n\n🟥 **레드**\n${line(option.red)}`,
+    content: `${rule.emoji} **${rule.name}** · ${optIndex + 1}안\n\n🟦 **블루**\n${line(option.blue)}\n\n🟥 **레드**\n${line(option.red)}\n\n-# 경기가 끝나면 \`/리플레이\` 로 리플레이를 올려주세요. 리플레이로만 기록돼요.`,
+    // 승패 버튼은 없앴어요. 전적 · 통계 · BP · 레이팅은 리플레이로 올라온 경기만 넣어요 (사용자 결정 2026-12-16).
     components: [row(
-      btn('블루 승', `w|blue|${rule.id}|${withPos ? 1 : 0}|${order}`, 1),
-      btn('레드 승', `w|red|${rule.id}|${withPos ? 1 : 0}|${order}`, 4),
       btn('다시 짜기', `re|${rule.id}|${(optIndex + 1) % 3}|${ids.join(',')}`),
     )],
     allowed_mentions: { parse: [] },
@@ -539,7 +538,7 @@ export default {
         if (kind === 'op') return onClose(i, env, a[0], false);
         if (kind === 'go') return await onGo(i, env, a[0]);
         const wait = { type: 7, data: { content: `${base(i)}\n\n⏳ 처리 중…`, components: [], allowed_mentions: { parse: [] } } };
-        if (kind === 'w') return later(i, ctx, wait, () => doWin(i, env, ...a));
+        if (kind === 'w') return whisper('이제 승패 버튼으로는 기록하지 않아요. 경기가 끝나면 `/리플레이` 로 리플레이를 올려주세요.');
         if (kind === 'undo') return later(i, ctx, wait, () => doUndo(i, env, a[0]));
       }
       return whisper('알 수 없는 요청이에요.');

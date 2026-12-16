@@ -74,29 +74,18 @@ const ten = players.slice(0, 10).map((p) => p.discordId);
 r = await send({ type: 3, data: { custom_id: 'pick|standard', values: ten } });
 assert.equal(r.type, 4);
 console.log(r.data.content, '\n');
-const [bw, rw, re] = r.data.components[0].components;
-for (const b of [bw, rw, re]) assert.ok(b.custom_id.length <= 100, 'custom_id 길이');
+// 승패 버튼은 없어요 (리플레이로만 기록). 다시 짜기만 남아요.
+const [re] = r.data.components[0].components;
+assert.equal(r.data.components[0].components.length, 1); assert.ok(re.custom_id.startsWith('re|') && re.custom_id.length <= 100, 'custom_id 길이');
+assert.match(r.data.content, /리플레이로만 기록/);
 const msg = { id: '555', content: r.data.content };
 
 r = await send({ type: 3, message: msg, data: { custom_id: re.custom_id } });
 assert.equal(r.type, 7); assert.match(r.data.content, /2안/);
 
-r = await send({ type: 3, message: msg, data: { custom_id: rw.custom_id } });
-assert.equal(r.type, 7); assert.equal(r.data.components.length, 0);
-assert.equal(count(), before + 1);
-const saved = JSON.parse(files.matches.text).at(-1);
-assert.deepEqual([saved.id, saved.winner, saved.ruleset, saved.source, saved.teams.blue.length, saved.teams.red[4].pos], ['d555', 'red', 'standard', 'discord', 5, 'SUP']);
-assert.ok(files.matches.text.split('\n').length === before + 4, '파일 형식 유지');
-assert.match(patches.at(-1).content, /레드 승리/);
-const undo = patches.at(-1).components[0].components[0].custom_id;
-
-r = await send({ type: 3, message: msg, data: { custom_id: bw.custom_id } });
-assert.match(patches.at(-1).content, /이미 기록된/); assert.equal(count(), before + 1);
-
-r = await send({ type: 3, message: { ...msg, content: patches.at(-2).content }, data: { custom_id: undo } });
-assert.equal(count(), before); assert.match(patches.at(-1).content, /취소했어요/);
-assert.equal(patches.at(-1).components[0].components[0].custom_id, bw.custom_id);
-assert.ok(!patches.at(-1).content.includes('레드 승리'));
+// 예전 글에 남아 있는 승패 버튼을 눌러도 기록하지 않아요
+r = await send({ type: 3, message: msg, data: { custom_id: `w|red|standard|1|${ten.join(',')}` } });
+assert.match(r.data.content, /리플레이/); assert.equal(count(), before);
 
 for (const rule of ['aram', 'random-pos', 'offrole', 'captain']) {
   r = await send({ type: 3, data: { custom_id: `pick|${rule}`, values: ten } });
