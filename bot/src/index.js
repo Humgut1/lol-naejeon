@@ -218,12 +218,27 @@ function recruitMessage(head, ruleId, ids) {
   const list = (a, from) => a.map((d, n) => `${from + n}. <@${d}>`).join('\n');
   return {
     content: `${head}\n\n**참가 ${main.length}/${CAP}**\n${list(main, 1) || '아직 아무도 없어요'}${wait.length ? `\n\n**대기 ${wait.length}명**\n${list(wait, 1)}` : ''}`,
-    components: [
-      row(btn('참가', `j|${ruleId}`, 3), btn('취소', `l|${ruleId}`), btn('팀 짜기', `go|${ruleId}`, 1)),
-      row({ type: 5, custom_id: `k|${ruleId}`, placeholder: '안 온 사람 빼기 (노쇼)', min_values: 1, max_values: 5 }),
-    ],
+    // 마감 전: 참가 · 취소 · 마감. 마감 뒤: 모집한 사람만 노쇼를 빼거나 다시 열 수 있어요.
+    components: head.includes(CLOSED)
+      ? [row(btn('취소', `l|${ruleId}`), btn('다시 열기', `op|${ruleId}`), btn('팀 짜기', `go|${ruleId}`, 1)),
+        row({ type: 5, custom_id: `k|${ruleId}`, placeholder: '안 온 사람 빼기 (노쇼) · 모집한 사람만', min_values: 1, max_values: 5 })]
+      : [row(btn('참가', `j|${ruleId}`, 3), btn('취소', `l|${ruleId}`), btn('마감', `cl|${ruleId}`, 4), btn('팀 짜기', `go|${ruleId}`, 1))],
     allowed_mentions: { parse: [] },
   };
+}
+const CLOSED = ' · 🔒 마감';
+// 모집한 사람: 모집 글 첫머리에 적어 둬요. 마감 · 다시 열기 · 노쇼 빼기는 이 사람(과 관리자)만 할 수 있어요.
+const recruitOwner = (i) => recruitHead(i).match(/모집한 사람 <@(\d+)>/)?.[1] ?? null;
+const canManage = (i, env) => { const o = recruitOwner(i); return !o || o === actor(i) || String(env.ADMIN_IDS ?? '').split(',').map((x) => x.trim()).includes(actor(i)); };
+function onClose(i, env, ruleId, close) {
+  if (!canManage(i, env)) return whisper('모집한 사람만 할 수 있어요.');
+  const head = recruitHead(i).replace(CLOSED, '');
+  return json({ type: 7, data: recruitMessage(close ? head.replace('\n', CLOSED + '\n') : head, ruleId, recruitIds(i)) });
+}
+function onKick(i, env, ctx, ruleId) {
+  if (!canManage(i, env)) return whisper('안 온 사람 빼기는 모집한 사람만 할 수 있어요.');
+  if (recruitOwner(i) && !recruitHead(i).includes(CLOSED)) return whisper('마감한 뒤에 뺄 수 있어요.');
+  return onLeave(i, ctx, ruleId, i.data.values);
 }
 const registered = async (env) => new Set((await read(env, 'players')).data.map((p) => p.discordId).filter(Boolean));
 const actor = (i) => (i.member?.user ?? i.user).id;
@@ -234,7 +249,7 @@ async function cmdRecruit(i, env) {
   const rule = rules.data.find((r) => r.id === ruleId);
   if (!rule) return whisper('없는 룰이에요.');
   const when = String(opt(i, '시간') ?? '').replace(/[<>@\n*`]/g, '').trim().slice(0, 30);
-  const head = `📣 **내전 모집**${when ? ` · ${when}` : ''} · ${rule.emoji} ${rule.name}`;
+  const head = `📣 **내전 모집**${when ? ` · ${when}` : ''} · ${rule.emoji} ${rule.name}\n모집한 사람 <@${actor(i)}>`;
   return json({ type: 4, data: recruitMessage(head, ruleId, reg.has(actor(i)) ? [actor(i)] : []) });
 }
 
@@ -251,6 +266,7 @@ function notifyPromoted(i, ctx, before, after) {
 
 async function onJoin(i, env, ruleId) {
   const who = actor(i), ids = recruitIds(i);
+  if (recruitHead(i).includes(CLOSED)) return whisper('마감된 모집이에요.');
   if (ids.includes(who)) return whisper(ids.indexOf(who) < CAP ? '이미 참가 명단에 있어요.' : '이미 대기 명단에 있어요.');
   if (!(await registered(env)).has(who)) return whisper('아직 등록하지 않았어요. `/등록` 을 먼저 하고 다시 눌러주세요.');
   return json({ type: 7, data: recruitMessage(recruitHead(i), ruleId, [...ids, who]) });
@@ -518,7 +534,9 @@ export default {
         if (kind === 're') return await onReroll(i, env, ...a);
         if (kind === 'j') return await onJoin(i, env, a[0]);
         if (kind === 'l') return onLeave(i, ctx, a[0], [actor(i)]);
-        if (kind === 'k') return onLeave(i, ctx, a[0], i.data.values);
+        if (kind === 'k') return onKick(i, env, ctx, a[0]);
+        if (kind === 'cl') return onClose(i, env, a[0], true);
+        if (kind === 'op') return onClose(i, env, a[0], false);
         if (kind === 'go') return await onGo(i, env, a[0]);
         const wait = { type: 7, data: { content: `${base(i)}\n\n⏳ 처리 중…`, components: [], allowed_mentions: { parse: [] } } };
         if (kind === 'w') return later(i, ctx, wait, () => doWin(i, env, ...a));

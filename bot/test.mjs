@@ -133,7 +133,7 @@ assert.match(patches.at(-1).content, /티어를 알 수 없어요/);
 // 모집: 참가 · 대기 · 취소 · 노쇼 빼기 · 팀 짜기
 const press = (custom_id, message, uid, values) => send({ type: 3, data: { custom_id, ...(values ? { values } : {}) }, message, member: { user: { id: uid, username: 'u' + uid } } });
 r = await send({ type: 2, data: { name: '모집', options: [{ name: '시간', value: '오늘 <@1> 10시' }] } });
-assert.match(r.data.content, /내전 모집\*\* · 오늘 1 10시 · ⚔️ 일반 내전\n\n\*\*참가 1\/10\*\*\n1\. <@1000>/);
+assert.match(r.data.content, /내전 모집\*\* · 오늘 1 10시 · ⚔️ 일반 내전\n모집한 사람 <@1000>\n\n\*\*참가 1\/10\*\*\n1\. <@1000>/);
 let board = { id: '777', content: r.data.content };
 for (let n = 1; n < 10; n++) { r = await press('j|standard', board, String(1000 + n)); assert.equal(r.type, 7); board = { id: '777', content: r.data.content }; }
 assert.match(board.content, /참가 10\/10/);
@@ -141,7 +141,14 @@ r = await press('j|standard', board, '1003'); assert.match(r.data.content, /이�
 r = await press('j|standard', board, '4242'); assert.match(r.data.content, /등록/);
 r = await press('j|standard', board, '8888'); assert.match(r.data.content, /대기 1명\*\*\n1\. <@8888>/); board = { id: '777', content: r.data.content };
 const nPatch = patches.length;
+// 노쇼 빼기는 마감한 뒤에, 모집한 사람만
+r = await press('k|standard', board, '1000', ['1002']); assert.match(r.data.content, /마감한 뒤/);
+r = await press('cl|standard', board, '1003'); assert.match(r.data.content, /모집한 사람만/);
+r = await press('cl|standard', board, '1000'); assert.equal(r.type, 7); assert.match(r.data.content, /🔒 마감\n모집한 사람 <@1000>/); assert.equal(r.data.components[1].components[0].custom_id, 'k|standard'); board = { id: '777', content: r.data.content };
+r = await press('j|standard', board, '1002'); assert.match(r.data.content, /마감된/);
+r = await press('k|standard', board, '1003', ['1002']); assert.match(r.data.content, /모집한 사람만/);
 r = await press('k|standard', board, '1000', ['1002']); board = { id: '777', content: r.data.content };
+r = await press('op|standard', board, '1000'); assert.doesNotMatch(r.data.content, /마감/); assert.equal(r.data.components.length, 1); board = { id: '777', content: r.data.content };
 assert.match(board.content, /참가 10\/10/); assert.doesNotMatch(board.content, /1002|대기/);
 await Promise.all(pending.splice(0));
 assert.deepEqual(patches.at(-1).allowed_mentions, { users: ['8888'] }); assert.equal(patches.length, nPatch + 1);
