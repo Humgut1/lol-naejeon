@@ -10,6 +10,7 @@
 
 - **팀 짜기** — 참가자를 고르면 모든 조합을 따져서 티어 점수 차이와 포지션 불일치가 가장 작은 팀 3안을 보여줍니다.
 - **전적** — 날짜별 경기 카드. 팀별 표로 챔피언, KDA, 킬 관여율, 피해량, 받은 피해, CS, 골드를 보여줍니다.
+- **전적검색** — 전적 탭 맨 위에서 이름이나 롤닉네임으로 검색하면 개인 전적(요약, 칭호, 경기별 KDA · 빌드)을 볼 수 있습니다.
 - **통계** — 내전 전적(협곡/칼바람 분리), 명예의 전당, 스탯 랭킹(KDA·딜량·분당 CS 등 항목별 순위), 챔피언 통계, 선수별 상세(포지션·챔피언·듀오).
 - **룰** — 특이한 룰의 내전도 `data/rulesets.json`에 항목 하나만 추가하면 됩니다.
 
@@ -18,7 +19,7 @@
 | 파일 | 내용 |
 | --- | --- |
 | `data/players.json` | `id`, `name`, `tier`, `division`(선택), `champs`(선택, 주 챔피언), `main`/`sub`(TOP·JGL·MID·ADC·SUP), `discordId`, `riotId`. 리플레이로만 기록된 미등록 선수는 `guest: true` |
-| `data/matches.json` | `id`, `date`, `ruleset`, `winner`(blue·red), `duration`(초), `teams.blue/red[]` = `player`, `pos`, `champion`, `k`, `d`, `a` (리플레이로 등록하면 `dmg`, `taken`, `heal`, `cs`, `gold`, `vision`, `multi` 도) |
+| `data/matches.json` | `id`, `date`, `ruleset`, `winner`(blue·red), `duration`(초), `teams.blue/red[]` = `player`, `pos`, `champion`, `k`, `d`, `a` (리플레이로 등록하면 `dmg`, `taken`, `heal`, `cs`, `gold`, `vision`, `multi`, 그리고 파일에 있으면 `lv`, `items`, `runes`, `spells`, `dbl`·`tri`·`quad`·`penta`, `spree`, `wards`, `wkill`, `cwards`, `tdmg`, `towers`, `steal`, `pings` 도) |
 | `data/rulesets.json` | `pool`(sr·aram·null=통계 제외), `method`(tier·captain), `positions`(prefer·none·random·offrole) |
 
 팀 밸런싱 점수는 티어로만 정합니다. 경기 결과로 오르내리는 점수(Elo/MMR)는 없습니다.

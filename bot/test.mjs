@@ -174,6 +174,19 @@ let savedM = JSON.parse(files.matches.text), lastM = savedM.at(-1), guestP = JSO
 assert.equal(savedM.length, nBefore + 1); assert.deepEqual([lastM.id, lastM.winner, lastM.source, lastM.teams.red[4].multi], ['r8504026696', 'red', 'replay', 5]); assert.equal(lastM.by, '1000');
 assert.deepEqual([guestP.guest, guestP.riotId, guestP.rpuuid.at(-1)], [true, '처음 온 사람#KR1', '9']);
 assert.equal((await post({ ticket, match: replayM })).status, 409);
+// 다시 올리기(again): 날짜 · 룰 · 선수는 그대로 두고 새 항목만 채워요
+{
+  const more = replayPlayers.map((p, n) => ({ ...p, lv: 10 + n, items: [1001, 0, 0, 0, 0, 0, 3340], runes: [8010, 8000, 8400], spells: [4, 14], dbl: 2, tri: 1, quad: 0, penta: 0, spree: n, wards: 9, wkill: 3, cwards: 1, tdmg: 1234, towers: 2, steal: 1, pings: { enemy_missing: 5, basic: 0, 'BAD KEY': 3 } }));
+  const cnt = JSON.parse(files.matches.text).length;
+  const again = await post({ ticket, match: { ...replayM, again: true, ruleset: 'aram', date: '2020-01-01T00:00:00Z', players: more } });
+  assert.equal(again.status, 200); assert.equal(again.refreshed, true);
+  const ms = JSON.parse(files.matches.text), mm = ms.find((x) => x.id === 'r8504026696');
+  assert.equal(ms.length, cnt); assert.equal(mm.ruleset, 'standard'); assert.equal(mm.date, lastM.date);
+  assert.deepEqual(mm.teams.blue.map((e) => e.player), lastM.teams.blue.map((e) => e.player));
+  const e9 = mm.teams.red[4];
+  assert.deepEqual([e9.lv, e9.items[6], e9.runes[0], e9.spells[1], e9.dbl, e9.spree, e9.tdmg, e9.steal, e9.pings], [19, 3340, 8010, 14, 2, 9, 1234, 1, { enemy_missing: 5 }]);
+  assert.equal((await post({ ticket, match: { ...replayM, again: true, players: more.map((p, n) => ({ ...p, riotId: 'x' + n + '#1', puuid: null })) } })).status, 409);
+}
 // 미등록으로 들어온 사람이 나중에 /등록 하면 같은 기록을 이어받아요
 env.RIOT_API_KEY = ''; await reg([{ name: '롤닉네임', value: '처음 온 사람#kr1' }, { name: '티어', value: '골드' }], '6161'); env.RIOT_API_KEY = 'riot-key';
 const merged = JSON.parse(files.players.text);

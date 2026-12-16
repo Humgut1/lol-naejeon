@@ -33,6 +33,11 @@ export async function readRofl(file, name = file.name ?? '') {
   const stats = typeof meta.statsJson === 'string' ? JSON.parse(meta.statsJson) : meta.statsJson;
   if (!Array.isArray(stats) || !stats.length) throw new Error('선수 기록이 없는 리플레이예요');
   const n = (v) => Math.max(0, Math.round(+v || 0));
+  // 패치마다 항목 이름이 조금씩 달라서, 후보 이름 중 처음 있는 것을 써요. 없으면 null.
+  const first = (s, ...keys) => { for (const k of keys) if (s[k] != null && s[k] !== '') return n(s[k]); return null; };
+  const list = (...v) => (v.every((x) => x == null) ? null : v.map((x) => x ?? 0));
+  // 핑: ..._PINGS 로 끝나는 항목을 전부 모아요 (0번은 빼요). 예: ENEMY_MISSING_PINGS → enemy_missing
+  const pings = (s) => { const o = {}; let any = false; for (const [k, v] of Object.entries(s)) if (k.endsWith('_PINGS')) { any = true; if (n(v)) o[k.slice(0, -6).toLowerCase()] = n(v); } return any ? o : null; };
   const players = stats.map((s) => ({
     side: String(s.TEAM) === '100' ? 'blue' : 'red',
     win: s.WIN === 'Win',
@@ -45,9 +50,20 @@ export async function readRofl(file, name = file.name ?? '') {
     heal: n(s.TOTAL_HEAL_ON_TEAMMATES) + n(s.TOTAL_DAMAGE_SHIELDED_ON_TEAMMATES),
     cs: n(s.MINIONS_KILLED) + n(s.NEUTRAL_MINIONS_KILLED), gold: n(s.GOLD_EARNED), vision: n(s.VISION_SCORE),
     multi: n(s.LARGEST_MULTI_KILL),
+    // 아래는 나중에 추가한 항목이라, 파일에 없으면 null 로 두고 저장하지 않아요
+    lv: first(s, 'LEVEL'),
+    items: list(...[0, 1, 2, 3, 4, 5, 6].map((i) => first(s, 'ITEM' + i))),
+    runes: list(first(s, 'KEYSTONE_ID', 'PERK0'), first(s, 'PERK_PRIMARY_STYLE'), first(s, 'PERK_SUB_STYLE')),
+    spells: list(first(s, 'SUMMONER_SPELL_1', 'SUMMON_SPELL_1', 'SUMMONER_SPELL1', 'SPELL1_ID'), first(s, 'SUMMONER_SPELL_2', 'SUMMON_SPELL_2', 'SUMMONER_SPELL2', 'SPELL2_ID')),
+    dbl: first(s, 'DOUBLE_KILLS'), tri: first(s, 'TRIPLE_KILLS'), quad: first(s, 'QUADRA_KILLS'), penta: first(s, 'PENTA_KILLS'),
+    spree: first(s, 'LARGEST_KILLING_SPREE'),
+    wards: first(s, 'WARD_PLACED'), wkill: first(s, 'WARD_KILLED'), cwards: first(s, 'VISION_WARDS_BOUGHT_IN_GAME', 'WARD_PLACED_DETECTOR'),
+    tdmg: first(s, 'TOTAL_DAMAGE_DEALT_TO_TURRETS', 'TOTAL_DAMAGE_DEALT_TO_BUILDINGS'), towers: first(s, 'TURRET_TAKEDOWNS', 'TURRETS_KILLED'),
+    steal: first(s, 'OBJECTIVES_STOLEN'),
+    pings: pings(s),
   }));
   // 포지션은 양 팀 모두 다섯 자리가 겹치지 않게 채워졌을 때만 믿어요 (칼바람에는 포지션이 없어요)
   const okPos = ['blue', 'red'].every((side) => { const t = players.filter((p) => p.side === side); return t.length === 5 && new Set(t.map((p) => p.pos)).size === 5 && t.every((p) => p.pos); });
   if (!okPos) for (const p of players) p.pos = null;
-  return { gameId: (name.match(/(\d{6,12})/) ?? [])[1] ?? null, duration: Math.round((+meta.gameLength || 0) / 1000), players };
+  return { gameId: (name.match(/(\d{6,12})/) ?? [])[1] ?? null, duration: Math.round((+meta.gameLength || 0) / 1000), players, keys: Object.keys(stats[0]).sort() };
 }

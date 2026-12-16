@@ -253,12 +253,21 @@ function cleanReplay(m, R) {
   if (!/^\d{6,12}$/.test(String(m.gameId ?? ''))) bad('파일 이름에서 경기 번호를 찾지 못했어요 (KR-숫자.rofl 이름 그대로 올려주세요)');
   const num = (v, max) => { const x = Math.round(+v); return Number.isFinite(x) && x >= 0 && x <= max ? x : bad('수치가 이상해요'); };
   const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
+  // 나중에 추가한 항목(레벨 · 아이템 · 핑 등)은 없어도 돼요. 있으면 검사해서 넣어요.
+  const opt = (v, max) => (v == null ? undefined : num(v, max));
+  const ids = (a, len) => (Array.isArray(a) && a.length === len ? a.map((v) => num(v, 999999)) : undefined);
+  const pings = (o) => { if (!o || typeof o !== 'object' || Array.isArray(o)) return undefined;
+    return Object.fromEntries(Object.entries(o).filter(([k]) => /^[a-z_]{2,24}$/.test(k)).slice(0, 24).map(([k, v]) => [k, num(v, 9999)]).filter(([, v]) => v)); };
+  const extra = (p) => Object.fromEntries(Object.entries({ lv: opt(p.lv, 30), items: ids(p.items, 7), runes: ids(p.runes, 3), spells: ids(p.spells, 2),
+    dbl: opt(p.dbl, 200), tri: opt(p.tri, 200), quad: opt(p.quad, 200), penta: opt(p.penta, 200), spree: opt(p.spree, 200),
+    wards: opt(p.wards, 2000), wkill: opt(p.wkill, 2000), cwards: opt(p.cwards, 2000), tdmg: opt(p.tdmg, 5e6), towers: opt(p.towers, 50), steal: opt(p.steal, 50),
+    pings: pings(p.pings) }).filter(([, v]) => v !== undefined));
   const players = m.players.map((p) => ({
     side: p.side === 'blue' || p.side === 'red' ? p.side : bad('팀 정보가 없어요'), win: p.win === true,
     pos: POS.includes(p.pos) ? p.pos : null, champion: str(p.champion, 24), riotId: str(p.riotId, 40) || bad('닉네임이 없는 선수가 있어요'),
     puuid: /^[0-9a-f-]{36}$/.test(p.puuid ?? '') ? p.puuid : null,
     k: num(p.k, 200), d: num(p.d, 200), a: num(p.a, 300), dmg: num(p.dmg, 5e6), taken: num(p.taken, 5e6), heal: num(p.heal, 5e6),
-    cs: num(p.cs, 5000), gold: num(p.gold, 5e5), vision: num(p.vision, 1000), multi: num(p.multi, 5),
+    cs: num(p.cs, 5000), gold: num(p.gold, 5e5), vision: num(p.vision, 1000), multi: num(p.multi, 5), extra: extra(p),
   }));
   const blue = players.filter((p) => p.side === 'blue'), red = players.filter((p) => p.side === 'red');
   if (players.length < 2 || players.length > 10 || blue.length !== red.length) bad('양 팀 인원이 같아야 해요');
@@ -266,7 +275,7 @@ function cleanReplay(m, R) {
   if (bw === rw || blue.some((p) => p.win !== bw) || red.some((p) => p.win !== rw)) bad('승패 정보가 이상해요');
   if (new Set(players.map((p) => riotNorm(p.riotId))).size !== players.length) bad('같은 선수가 두 번 들어 있어요');
   const t = Date.parse(m.date), now = Date.now();
-  return { gameId: String(m.gameId), ruleset: m.ruleset, winner: bw ? 'blue' : 'red', duration: num(m.duration, 4 * 3600),
+  return { gameId: String(m.gameId), again: m.again === true, ruleset: m.ruleset, winner: bw ? 'blue' : 'red', duration: num(m.duration, 4 * 3600),
     date: toKst(Number.isFinite(t) && t < now + 864e5 && t > now - 5 * 365 * 864e5 ? t : now), players };
 }
 
@@ -282,7 +291,24 @@ async function saveReplay(env, input, by) {
   const R = Object.fromEntries(ru.data.map((r) => [r.id, r]));
   const c = cleanReplay(input, R);
   const players = pl.data, matches = ma.data;
-  if (matches.some((m) => m.id === 'r' + c.gameId || m.replayId === c.gameId)) { const e = new Error('이미 등록된 경기예요.'); e.status = 409; throw e; }
+  const stat = (e) => ({ k: e.k, d: e.d, a: e.a, dmg: e.dmg, taken: e.taken, heal: e.heal, cs: e.cs, gold: e.gold, vision: e.vision, multi: e.multi, ...e.extra });
+  const dup = matches.find((m) => m.id === 'r' + c.gameId || m.replayId === c.gameId);
+  if (dup) {
+    const no = (why) => { const e = new Error(why); e.status = 409; throw e; };
+    if (!c.again) no('이미 등록된 경기예요.');
+    // 다시 올리기: 날짜 · 룰 · 선수는 그대로 두고 수치만 새로 채워요. 같은 선수(없으면 같은 팀의 같은 챔피언)끼리 짝지어요.
+    const who = (e) => ((e.puuid && players.find((x) => x.rpuuid === e.puuid)) || players.find((x) => x.riotId && riotNorm(x.riotId) === riotNorm(e.riotId)))?.id;
+    for (const side of ['blue', 'red']) {
+      const fresh = c.players.filter((e) => e.side === side);
+      for (const old of dup.teams[side]) {
+        const byPlayer = fresh.filter((e) => who(e) === old.player), byChamp = fresh.filter((e) => e.champion && e.champion === old.champion);
+        const e = byPlayer.length === 1 ? byPlayer[0] : byChamp.length === 1 ? byChamp[0] : no('이미 등록된 경기와 선수 구성이 달라서 갱신하지 못했어요.');
+        Object.assign(old, stat(e));
+      }
+    }
+    await write(env, 'matches', matchesText(matches), ma.sha, `봇: 리플레이 갱신 ${c.gameId}`);
+    return { match: dup, merged: false, refreshed: true, added: [], players: [...dup.teams.blue, ...dup.teams.red].map((e) => players.find((p) => p.id === e.player)).filter(Boolean), rule: R[dup.ruleset] };
+  }
 
   // 선수 찾기: 리플레이의 계정 고유 ID → 롤닉네임 순서. 없으면 임시 선수(미등록)로 만들어 둬요.
   let nextId = Math.max(0, ...players.map((x) => +String(x.id).replace(/\D/g, '') || 0)) + 1, touched = false;
@@ -292,7 +318,7 @@ async function saveReplay(env, input, by) {
     if (!p) { p = { id: 'p' + String(nextId++).padStart(2, '0'), name: e.riotId.split('#')[0].slice(0, 20), riotId: e.riotId, guest: true }; players.push(p); added.push(p); touched = true; }
     if (e.puuid && p.rpuuid !== e.puuid) { p.rpuuid = e.puuid; touched = true; }
     return { side: e.side, entry: { player: p.id, ...(e.pos ? { pos: e.pos } : {}), ...(e.champion ? { champion: e.champion } : {}),
-      k: e.k, d: e.d, a: e.a, dmg: e.dmg, taken: e.taken, heal: e.heal, cs: e.cs, gold: e.gold, vision: e.vision, multi: e.multi } };
+      ...stat(e) } };
   });
   const order = (side) => entries.filter((x) => x.side === side).map((x) => x.entry).sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos));
   const teams = { blue: order('blue'), red: order('red') };
@@ -321,9 +347,9 @@ async function handleReplay(request, env, ctx) {
   if (!ticket) return reply(401, { error: '올리기 링크가 필요해요. 디스코드에서 /리플레이 를 쳐주세요.' });
   try {
     const res = await saveReplay(env, body.match, ticket.uid);
-    if (env.RESULT_WEBHOOK) ctx.waitUntil(fetch(env.RESULT_WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' },
+    if (env.RESULT_WEBHOOK && !res.refreshed) ctx.waitUntil(fetch(env.RESULT_WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ content: resultCard(env, res.rule, res.match, Object.fromEntries(res.players.map((p) => [p.id, p]))), allowed_mentions: { parse: [] } }) }).catch(() => {}));
-    return reply(200, { ok: true, merged: res.merged, match: res.match, players: res.players, added: res.added.map((p) => p.name) });
+    return reply(200, { ok: true, merged: res.merged, refreshed: !!res.refreshed, match: res.match, players: res.players, added: res.added.map((p) => p.name) });
   } catch (e) {
     return reply(e.status ?? (String(e.message).startsWith('GitHub') ? 502 : 400), { error: e.message });
   }
