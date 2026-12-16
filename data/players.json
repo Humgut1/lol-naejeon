@@ -183,5 +183,19 @@
       "IIllIIllIIlIlI#KR1"
     ],
     "rpuuid": "b4ce9434-917b-591e-a68a-d892d435c6e2"
+  },
+  {
+    "id": "p32",
+    "discordId": "842818642176507924",
+    "name": "이진규",
+    "tier": "마스터",
+    "main": "ADC",
+    "sub": "MID",
+    "riotId": "피자스쿨포테이토#갈릭디핑",
+    "champs": [
+      "카이사",
+      "이즈리얼",
+      "루시안"
+    ]
   }
 ]
