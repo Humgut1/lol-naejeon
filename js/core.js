@@ -105,6 +105,7 @@ export function champStats(matches, R, pool) {
 /* ---------- 팀 밸런싱 ---------- */
 const PERMS = (function perms(a) { return a.length <= 1 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])); })(POS);
 const prefCost = (p, pos) => (p.main === pos ? 0 : p.sub === pos ? 30 : 80);
+const laneCost = (p, pos) => (p.main === pos ? 0 : p.sub === pos ? 30 : 200); // 라인별 레이팅 팀 짜기용: 주/부가 아닌 자리는 피할 수 없을 때만
 const offCost = (p, pos) => (p.main === pos ? 1000 : p.sub === pos ? 60 : 0);
 
 // 팀 하나에 포지션을 배정하고, 포지션 불일치만큼 깎은 "실효 점수 합"을 돌려줘요.
@@ -164,7 +165,7 @@ export function balance(players, rule, st, lr = null) {
 
   // 5:5 이고 라인을 정하는 룰(포지션 맞춤 · 주포 금지)에 라인별 레이팅이 있으면: 라인 묶음까지 맞춰요.
   if (lr && half === 5 && (rule.positions === 'prefer' || rule.positions === 'offrole')) {
-    const costOf = rule.positions === 'offrole' ? offCost : prefCost;
+    const costOf = rule.positions === 'offrole' ? offCost : laneCost;
     const cost = ps.map((p) => POS.map((k) => costOf(p, k))), rating = ps.map((p) => POS.map((k) => lr(p, k)));
     const idx = ps.map((_, i) => i), out = [];
     for (let mask = 1; mask < 1 << n; mask += 2) {
