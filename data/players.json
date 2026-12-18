@@ -267,7 +267,8 @@
       "야스오",
       "르블랑"
     ],
-    "division": "I"
+    "division": "I",
+    "rpuuid": "b04b1d42-14d7-5e5e-aca8-d75d8f10185a"
   },
   {
     "id": "p35",
@@ -349,6 +350,7 @@
       "세트",
       "럭스"
     ],
-    "division": "IV"
+    "division": "IV",
+    "rpuuid": "c04f51b8-ec40-5ecf-ae1b-0ee41ac83e00"
   }
 ]
