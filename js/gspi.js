@@ -337,6 +337,7 @@ function seedSheet(key) {
     <p class="small muted" style="margin-top:4px">솔랭 티어 기준 시작 점수 <b class="num">${base}</b>${own ? ` · 지금은 자체 티어 <b class="num">${mc.seeds[key]}</b>` : ''}</p>
     <label class="gin"><input id="as-val" class="num" type="number" inputmode="numeric" min="0" max="5000" value="${own ? mc.seeds[key] : base}" autocomplete="off"><span>점</span></label>
     <p class="small muted" style="margin:8px 0 12px">참고: 골드 1250 · 플래티넘 1400 안팎 · 에메랄드 1550~1660 · 다이아 1740~1810 · 마스터 1900 · 그랜드마스터 2050</p>
+    ${C.S.mmr?.lane[pos]?.[pid]?.g ? `<p class="small muted" style="margin:0 0 12px">이 라인은 이미 ${C.S.mmr.lane[pos][pid].g}판을 했어요. 저장하면 <b>지금 점수</b>가 이 숫자가 되고, 다음 경기부터 다시 오르내려요.</p>` : ''}
     <button class="gbuy wide" data-act="aseed" data-id="${key}">자체 티어로 저장</button>
     ${own ? `<button class="${C.btn()} wide" style="margin-top:8px;width:100%" data-act="aseedoff" data-id="${key}">솔랭 티어 기준으로 되돌리기</button>` : ''}`, '#as-val');
 }
@@ -399,7 +400,7 @@ export const ACT = {
   atier: (pid) => { const tier = val('at-tier'), division = val('at-div'); C.$('#sheet').hidden = true; admin({ action: 'mmrTier', pid, tier, division }, () => '자체 티어로 저장했어요'); return false; },
   atieroff: (pid) => { C.$('#sheet').hidden = true; admin({ action: 'mmrTier', pid, tier: null }, () => '솔랭 티어로 돌렸어요'); return false; },
   aseed: (key) => { const v = val('as-val'), [pid, pos] = key.split('|'); if (v === '') { C.toast('점수를 넣어주세요'); return false; }
-    C.$('#sheet').hidden = true; admin({ action: 'mmrSeed', pid, pos, value: +v }, () => '자체 티어로 저장했어요'); return false; },
+    C.$('#sheet').hidden = true; admin({ action: 'mmrSeed', pid, pos, value: +v, g: C.S.mmr?.lane[pos]?.[pid]?.g ?? 0 }, () => '자체 티어로 저장했어요'); return false; },
   aseedoff: (key) => { const [pid, pos] = key.split('|'); C.$('#sheet').hidden = true; admin({ action: 'mmrSeed', pid, pos, value: null }, () => '솔랭 티어 기준으로 돌렸어요'); return false; },
   aadjust: (pid) => { const amount = +val('aa-amt'), memo = val('aa-memo'); if (!amount) { C.toast('포인트를 넣어주세요'); return false; }
     C.$('#sheet').hidden = true; admin({ action: 'adjust', pid, amount, memo }, (r) => `적용했어요 · 지금 ${n(r.bal)} BP`); return false; },

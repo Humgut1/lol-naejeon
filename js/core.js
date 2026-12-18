@@ -268,11 +268,12 @@ export function matchBP(m, R, cfg) {
 //  · 승패: 상대 팀과의 평균 점수 차이로 변동폭이 정해져요 (그 라인 첫 10판은 K 40, 이후 24)
 //  · 지표: 리플레이가 있으면 맞라인과 KDA · 딜량 · 골드 · 킬관여를 비교해 변동폭을 최대 ±20% 조절
 //  · since 이전 경기는 넣지 않아요. 등록한 선수는 주 · 부 포지션에 시작 점수(티어 기준)로 먼저 올라가 있어요 (사용자 결정 2026-12-16)
-export const MMR = { placement: 10, kNew: 40, k: 24, sub: -50, off: -150, perf: 0.2, minGames: 3, since: Date.parse('2026-12-16T00:00:00+09:00'), grades: [5, 15, 35, 65, 90], seeds: {}, tiers: {} };
+export const MMR = { placement: 10, kNew: 40, k: 24, sub: -50, off: -150, perf: 0.2, minGames: 3, since: Date.parse('2026-12-16T00:00:00+09:00'), grades: [5, 15, 35, 65, 90], seeds: {}, seedG: {}, tiers: {} };
 export const MMR_KO = { kNew: '변동 폭 · 배치 중 (K)', k: '변동 폭 · 배치 뒤 (K)', placement: '배치 판수 (그 라인)', sub: '부 포지션 시작 점수 보정', off: '그 밖의 라인 시작 점수 보정', minGames: '등급이 붙는 최소 판수' };
 export const GRADE_NAMES = ['S+', 'S', 'A', 'B', 'C', 'D'];
 // 관리자 페이지에서 바꾼 값(c)을 기본값 위에 덮어요. seeds['선수 id|포지션'] = 관리자가 직접 정한 시작 점수.
-export const mmrConfig = (c) => ({ ...MMR, ...(c ?? {}), grades: c?.grades?.length === 5 ? c.grades : MMR.grades, seeds: c?.seeds ?? {}, tiers: c?.tiers ?? {} });
+export const mmrConfig = (c) => ({ ...MMR, ...(c ?? {}), grades: c?.grades?.length === 5 ? c.grades : MMR.grades, seeds: c?.seeds ?? {}, seedG: c?.seedG ?? {}, tiers: c?.tiers ?? {} });
+// seedG['선수 id|포지션'] = 관리자가 숫자를 정할 때 그 라인에서 이미 뛴 판수. 그 판까지 끝난 뒤의 점수가 정한 숫자가 돼요 (그 뒤 경기부터 다시 오르내려요).
 // tiers['선수 id'] = { tier, division } — 관리자가 정한 자체 기본 티어. 있으면 솔랭 티어 대신 이걸로 모든 라인의 시작 점수를 구해요.
 export const ownTier = (p, cfg = MMR) => (cfg.tiers?.[p.id] ? { ...p, tier: cfg.tiers[p.id].tier, division: cfg.tiers[p.id].division || null } : p);
 export const mmrSeed = (p, pos, cfg = MMR) => cfg.seeds?.[p.id + '|' + pos] ?? Math.round(tierScore(ownTier(p, cfg)) + (cfg.tiers?.[p.id] || !p.main || p.main === pos ? 0 : p.sub === pos ? cfg.sub : cfg.off));
@@ -308,8 +309,10 @@ export function computeMMR(players, matches, R, cfg = MMR) {
         changes.push([x, e, d, win]);
       }
     });
-    for (const [x, e, d, win] of changes) { x.r += d; x.g++; if (win) x.w++; delta[m.id + '|' + e.player] = { d, pos: e.pos, r: x.r }; }
+    for (const [x, e, d, win] of changes) { x.r += d; x.g++; if (win) x.w++; delta[m.id + '|' + e.player] = { d, pos: e.pos, r: x.r };
+      const key = e.player + '|' + e.pos; if (cfg.seeds?.[key] != null && cfg.seedG?.[key] === x.g) x.r = cfg.seeds[key]; }
   }
+  for (const [key, g] of Object.entries(cfg.seedG ?? {})) { const [pid, pos] = key.split('|'), x = lane[pos]?.[pid]; if (x && cfg.seeds?.[key] != null && x.g < g) x.r = cfg.seeds[key]; } // 그 뒤로 경기가 지워져 판수가 모자라면 정한 숫자 그대로
   const grade = {};
   for (const pos of POS) {
     const list = Object.entries(lane[pos]).filter(([, x]) => x.g >= cfg.minGames).sort((a, b) => b[1].r - a[1].r);

@@ -108,7 +108,7 @@ function cleanMMR(c, cur) {
   out.since = num(c?.since ?? MMR.since, 0, 4e12);
   const g = (c?.grades ?? MMR.grades).map((v) => num(v, 0, 100, false));
   if (g.length !== 5 || g.some((v, i) => i && v <= g[i - 1])) throw new Error('등급 기준은 점점 커지는 숫자 5개로 적어주세요 (예: 5 15 35 65 90)');
-  return { ...out, grades: g, seeds: cur.seeds, tiers: cur.tiers };
+  return { ...out, grades: g, seeds: cur.seeds, seedG: cur.seedG, tiers: cur.tiers };
 }
 
 // deps = { read, loadAll }: 저장소(GitHub)의 선수 · 경기를 읽는 함수 (index.js 에서 받아요)
@@ -190,8 +190,9 @@ export async function handleGspi(request, env, deps) {
         } else {
           if (!POS.includes(body.pos) || !/^[\w-]{1,40}$/.test(String(body.pid ?? ''))) throw new Error('사람과 라인을 골라주세요');
           const seeds = { ...cur.seeds }, key = body.pid + '|' + body.pos;
-          if (body.value == null) delete seeds[key]; else seeds[key] = num(body.value, 0, 5000);
-          next = { ...cur, seeds };
+          const seedG = { ...cur.seedG }; delete seedG[key];
+          if (body.value == null) delete seeds[key]; else { seeds[key] = num(body.value, 0, 5000); if (body.g > 0) seedG[key] = num(body.g, 0, 100000); }
+          next = { ...cur, seeds, seedG };
         }
         await bank(env, 'kvSet', { k: 'mmr', v: next });
         return reply(200, { mmr: next });

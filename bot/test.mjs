@@ -350,6 +350,20 @@ assert.match(r.data.content, /🥇/);
     assert.equal(computeMMR([{ id: meP.id, tier: '골드', main: 'TOP', sub: 'MID' }], [], {}, mmrConfig(mm)).lane.TOP[meP.id].r, 1777); }
   assert.deepEqual((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrSeed', pid: meP.id, pos: 'TOP', value: null } })).mmr.seeds, {});
   assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrSeed', pid: meP.id, pos: 'XXX', value: 1 } })).status, 400);
+  { // 이미 뛴 라인에 숫자를 정하면 지금 점수가 그 숫자가 돼요
+    const core = await import('../js/core.js');
+    const r0 = await J('/gspi/admin', { token: adminTok, body: { action: 'mmrSeed', pid: 'a', pos: 'TOP', value: 1500, g: 1 } });
+    assert.equal(r0.mmr.seedG['a|TOP'], 1);
+    const ps = [{ id: 'a', tier: '골드', main: 'TOP' }, { id: 'b', tier: '골드', main: 'TOP' }];
+    const mk = (id, date, w) => ({ id, date, ruleset: 'x', source: 'replay', winner: w, teams: { blue: [{ player: 'a', pos: 'TOP' }], red: [{ player: 'b', pos: 'TOP' }] } });
+    const cf = core.mmrConfig({ ...r0.mmr, since: 0 }), RR = { x: { pool: 'sr' } };
+    assert.equal(core.computeMMR(ps, [mk('m1', '2026-12-17', 'blue')], RR, cf).lane.TOP.a.r, 1500);
+    const two = core.computeMMR(ps, [mk('m1', '2026-12-17', 'blue'), mk('m2', '2026-12-18', 'blue')], RR, cf).lane.TOP.a;
+    assert.ok(two.r > 1500 && two.g === 2, '그 뒤 경기부터 다시 올라요');
+    assert.equal(core.computeMMR(ps, [], RR, cf).lane.TOP.a.r, 1500);
+    const off = await J('/gspi/admin', { token: adminTok, body: { action: 'mmrSeed', pid: 'a', pos: 'TOP', value: null } });
+    assert.deepEqual([off.mmr.seeds, off.mmr.seedG], [{}, {}]);
+  }
   { // 자체 기본 티어: 모든 라인 시작 점수가 그 티어 기준으로
     const core = await import('../js/core.js');
     const r1 = await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: '다이아', division: 'II' } });
