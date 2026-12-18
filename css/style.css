@@ -526,3 +526,8 @@ button.atier { border: 0; background: none; text-align: left; align-items: flex-
 .late-fee small { display: block; color: var(--fg-mute); margin-top: 2px; }
 .lf-prev { max-height: 180px; border-radius: 12px; object-fit: contain; align-self: flex-start; border: 1px solid var(--stroke); }
 .lf-shot { width: 100%; border-radius: 12px; border: 1px solid var(--stroke); }
+
+/* 고르기 칸(select)의 펼친 목록도 다크 모드를 따르게 (안 그러면 흰 바탕에 흰 글씨) */
+[data-seed-user-color-scheme="dark"] { color-scheme: dark; }
+[data-seed-user-color-scheme="light"] { color-scheme: light; }
+.asel option, .asel optgroup { background: var(--bg); color: var(--fg); }
