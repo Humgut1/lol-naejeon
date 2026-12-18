@@ -127,7 +127,9 @@ function assignTeam(team, mode, rate) {
 //  · top    = 탑끼리의 차이 (덜 중요하지만 벌어지면 다른 데서 메워야 해요)
 //  · pref   = 주 · 부 포지션이 아닌 자리에 세운 만큼의 감점, keep = 팀마다 따져보는 라인 배정 수
 //  · lane   = 다섯 라인 각각의 맞라인 차이 평균 (한 라인만 크게 벌어지는 걸 막아요)
-export const BAL = { total: 1, midjgl: 0.7, bot: 0.6, top: 0.25, lane: 0.2, pref: 1, keep: 6 };
+export const BAL = { total: 1, midjgl: 0.7, bot: 0.6, top: 0.25, lane: 0.2, pref: 3, sym: 2, keep: 6 };
+//  · pref = 주/부 아닌 자리 감점의 무게 (부 포지션 1명 = 레이팅 차 18점, 그 밖 1명 = 48점과 같아요)
+//  · sym  = 두 팀의 포지션 불일치가 서로 다를 때의 감점 (한쪽에 부 포지션이 1명이면 반대쪽도 1명이 되게)
 // 두 팀의 라인별 점수(r = { TOP, JGL, MID, ADC, SUP })로 차이들을 구해요.
 export function teamGaps(a, b) {
   const sum = (r) => POS.reduce((n, k) => n + r[k], 0);
@@ -172,7 +174,7 @@ export function balance(players, rule, st, lr = null) {
       const optsB = laneOptions(bi, cost, rating);
       let best = null;
       for (const a of laneOptions(ai, cost, rating)) for (const b of optsB) {
-        const gaps = teamGaps(a.r, b.r), score = gapScore(gaps) + (BAL.pref * (a.c + b.c)) / half;
+        const gaps = teamGaps(a.r, b.r), score = gapScore(gaps) + (BAL.pref * (a.c + b.c) + BAL.sym * Math.abs(a.c - b.c)) / half;
         if (!best || score < best.score) best = { a, b, gaps, score };
       }
       out.push({ ...best, A: ai.map((i) => ps[i]), B: bi.map((i) => ps[i]) });
