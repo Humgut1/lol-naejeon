@@ -276,7 +276,7 @@ export const mmrConfig = (c) => ({ ...MMR, ...(c ?? {}), grades: c?.grades?.leng
 // seedG['선수 id|포지션'] = 관리자가 숫자를 정할 때 그 라인에서 이미 뛴 판수. 그 판까지 끝난 뒤의 점수가 정한 숫자가 돼요 (그 뒤 경기부터 다시 오르내려요).
 // tiers['선수 id'] = { tier, division } — 관리자가 정한 자체 기본 티어. 있으면 솔랭 티어 대신 이걸로 모든 라인의 시작 점수를 구해요.
 export const ownTier = (p, cfg = MMR) => (cfg.tiers?.[p.id] ? { ...p, tier: cfg.tiers[p.id].tier, division: cfg.tiers[p.id].division || null } : p);
-export const mmrSeed = (p, pos, cfg = MMR) => cfg.seeds?.[p.id + '|' + pos] ?? Math.round(tierScore(ownTier(p, cfg)) + (cfg.tiers?.[p.id] || !p.main || p.main === pos ? 0 : p.sub === pos ? cfg.sub : cfg.off));
+export const mmrSeed = (p, pos, cfg = MMR) => cfg.seeds?.[p.id + '|' + pos] ?? Math.round(tierScore(ownTier(p, cfg)) + (!p.main || p.main === pos ? 0 : p.sub === pos ? cfg.sub : cfg.off));
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 // 맞라인과 비교한 활약도 (-1 ~ 1). 비교할 기록이 없으면 null.
 function lanePerf(m, side, e) {
