@@ -422,5 +422,51 @@ assert.match(r.data.content, /🥇/);
   globalThis.fetch = realFetch;
   r = await send({ type: 2, data: { name: '설명서' } });
   assert.equal(r.data.components[0].components[0].url, 'https://example.test/#/guide');
+
+  // 지각비: 요금표
+  const { lateFee } = await import('../js/core.js');
+  assert.deepEqual([1, 5, 6, 10, 11, 90].map((m) => lateFee('online', m)), [2000, 2000, 3000, 3000, 4500, 4500]);
+  assert.deepEqual([1, 15, 16, 30, 31].map((m) => lateFee('offline', m)), [1000, 1000, 3000, 3000, 4500]);
+  assert.equal(lateFee('online', 0), 0);
+  // 지각비: 제보 · 장부
+  const lateP = JSON.parse(files.players.text), mid = JSON.parse(files.matches.text)[0].id;
+  assert.equal((await J('/late/list')).rows.length, 0);
+  assert.equal((await J('/late/report', { body: { pid: lateP[1].id } })).status, 401);
+  assert.equal((await J('/late/report', { token: strangerTok, body: { pid: lateP[1].id, kind: 'match', mode: 'online', min: 3, day: '2026-12-17' } })).status, 403);
+  assert.match((await J('/late/report', { token: tok, body: { pid: 'nope', kind: 'match', mode: 'online', min: 3, day: '2026-12-17' } })).error, /늦은 사람/);
+  assert.match((await J('/late/report', { token: tok, body: { pid: lateP[1].id, kind: 'meet', mode: 'offline', min: 3, day: '2026-12-17' } })).error, /어떤 모임/);
+  assert.match((await J('/late/report', { token: tok, body: { pid: lateP[1].id, kind: 'match', mode: 'online', min: 0, day: '2026-12-17' } })).error, /1~600분/);
+  assert.match((await J('/late/report', { token: tok, body: { pid: lateP[1].id, kind: 'match', mode: 'online', min: 3, ref: 'r-none' } })).error, /찾지 못했어요/);
+  const png = 'data:image/png;base64,' + Buffer.from('fakeimage').toString('base64');
+  let lr = await J('/late/report', { token: tok, body: { pid: lateP[1].id, kind: 'match', mode: 'online', min: 7, ref: mid, memo: '  롤 켜는 중 ', img: png } });
+  assert.equal(lr.status, 200);
+  const r1 = lr.rows.find((x) => x.id === lr.id);
+  assert.equal(r1.fee, 3000); assert.equal(r1.status, 'pending'); assert.equal(r1.img, 1); assert.equal(r1.memo, '롤 켜는 중'); assert.match(r1.day, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match((await J('/late/report', { token: tok, body: { pid: lateP[1].id, kind: 'match', mode: 'online', min: 2, ref: mid } })).error, /이미 제보된/);
+  lr = await J('/late/report', { token: tok, body: { pid: lateP[2].id, kind: 'meet', title: '송년회', mode: 'offline', min: 12, day: '2026-12-20' } });
+  const r2 = lr.id;
+  assert.equal(lr.rows.find((x) => x.id === r2).fee, 1000);
+  // 사진은 로그인한 등록 선수만
+  assert.equal((await api('/late/img?id=' + r1.id)).status, 401);
+  assert.equal((await api('/late/img?id=' + r1.id, { token: strangerTok })).status, 403);
+  const imgRes = await api('/late/img?id=' + r1.id, { token: tok });
+  assert.equal(imgRes.headers.get('content-type'), 'image/png'); assert.equal(Buffer.from(await imgRes.arrayBuffer()).toString(), 'fakeimage');
+  // 관리자만 확정 · 봐주기 · 납부
+  assert.equal((await J('/late/admin', { token: tok, body: { action: 'judge', id: r1.id, status: 'ok' } })).status, 403);
+  assert.match((await J('/late/admin', { token: adminTok, body: { action: 'paid', id: r1.id, paid: true } })).error, /확정된/);
+  lr = await J('/late/admin', { token: adminTok, body: { action: 'judge', id: r2, status: 'waived' } });
+  assert.equal(lr.rows.find((x) => x.id === r2).fee, 0);
+  lr = await J('/late/admin', { token: adminTok, body: { action: 'judge', id: r2, status: 'ok' } });
+  assert.equal(lr.rows.find((x) => x.id === r2).fee, 1000, '봐줬다가 확정하면 요금표대로 돌아와요');
+  await J('/late/admin', { token: adminTok, body: { action: 'judge', id: r1.id, status: 'ok' } });
+  lr = await J('/late/admin', { token: adminTok, body: { action: 'paid', id: r1.id, paid: true } });
+  assert.ok(lr.rows.find((x) => x.id === r1.id).paid > 0);
+  assert.match((await J('/late/admin', { token: adminTok, body: { action: 'judge', id: r1.id, status: 'rejected' } })).error, /이미 낸/);
+  // 지우기: 확인 중인 내 제보만 (확정된 건 관리자만)
+  assert.match((await J('/late/del', { token: tok, body: { id: r2 } })).error, /확인 중인 내 제보만/);
+  lr = await J('/late/report', { token: tok, body: { pid: lateP[3].id, kind: 'match', mode: 'online', min: 1, day: '2026-12-18' } });
+  assert.equal((await J('/late/del', { token: tok, body: { id: lr.id } })).rows.length, 2);
+  assert.equal((await J('/late/del', { token: adminTok, body: { id: r2 } })).rows.length, 1);
+  assert.equal((await api('/late/list', { method: 'OPTIONS' })).status, 204);
 }
 console.log('\n모든 테스트 통과');

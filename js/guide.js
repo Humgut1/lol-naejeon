@@ -1,7 +1,7 @@
 // 사용 설명서 화면 (#/guide). 포인트 숫자와 건스피 가격은 지금 실제 값을 보여줘요.
 import { TICKERS, BP_KO, bpConfig, mmrConfig } from './core.js';
 
-const SECTIONS = [['start', '🚀 시작하기'], ['play', '⚔️ 내전 하기'], ['replay', '🎬 리플레이'], ['stats', '📒 전적 · 통계'], ['bp', '💰 BP'], ['gspi', '📈 건스피']];
+const SECTIONS = [['start', '🚀 시작하기'], ['play', '⚔️ 내전 하기'], ['replay', '🎬 리플레이'], ['stats', '📒 전적 · 통계'], ['bp', '💰 BP'], ['gspi', '📈 건스피'], ['late', '💸 지각비']];
 const cmd = (name, desc) => `<div class="gd-cmd"><code>${name}</code><span>${desc}</span></div>`;
 const shot = (file, alt) => `<figure class="gd-shot"><img src="img/guide/${file}.png" alt="${alt}" loading="lazy"><figcaption>${alt}</figcaption></figure>`;
 const step = (n, title, body) => `<li><b class="gd-n">${n}</b><div><h3>${title}</h3>${body}</div></li>`;
@@ -83,5 +83,16 @@ export function view(C) {
     ${shot('chart', '종목 화면 예시 (그래프는 예시 기록이에요)')}
     <p class="gd-note">BP는 재미로 하는 가상의 포인트이고 실제 돈과는 아무 관계가 없어요.</p>
     <a class="${C.btn('primary')}" href="#/gspi">건스피 가보기</a>
+  </section>
+
+  <section class="card gd" id="gd-late"><h2>💸 7. 지각비</h2>
+    <p class="sub">약속에 늦으면 내기로 한 돈을 사이트에서 같이 기록해요.</p>
+    <ol class="gd-steps">
+      ${step(1, '제보하기', '<p>지각비 탭에서 <b>🚨 지각 제보하기</b>. 내전이면 전적에서 그 판을 고르고, 모임이면 모임 이름과 날짜를 적어요. 늦은 사람 · 온라인/오프라인 · 몇 분 늦었는지를 넣고, 인증 스크린샷(디스코드 접속 시각 등)을 붙여요. 디스코드 로그인한 등록 선수만 제보할 수 있고, 내가 늦었으면 자수도 돼요.</p>')}
+      ${step(2, '관리자 확인', '<p>관리자가 확인해서 <b>확정 · 봐주기(0원) · 거절</b> 중에 골라요. 확인 전에는 제보한 사람이 취소할 수 있어요.</p>')}
+      ${step(3, '장부', '<p><b>장부</b>에서 누가 얼마 내야 하는지 보여요. 돈을 내면 관리자가 <b>💰 냈어요</b>로 표시해요.</p>')}
+    </ol>
+    <div class="gd-warn good"><b>요금표</b><span>온라인: 첫 5분 2,000원 → 10분까지 3,000원 → 그 뒤 4,500원.<br>오프라인: 첫 15분 1,000원(거리에 따라 봐드려요) → 30분까지 3,000원 → 그 뒤 4,500원.</span></div>
+    <a class="${C.btn('primary')}" href="#/late">지각비 가보기</a>
   </section>`;
 }

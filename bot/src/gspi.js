@@ -18,7 +18,7 @@ async function hmac(env, text) {
 }
 const same = (a, b) => { let d = a.length ^ b.length; for (let n = 0; n < a.length; n++) d |= a.charCodeAt(n) ^ (b.charCodeAt(n) || 0); return !d; };
 export async function sessionToken(env, uid, seconds = DAYS * 86400) { const body = `${uid}.${Math.floor(Date.now() / 1000) + seconds}`; return `${body}.${await hmac(env, body)}`; }
-async function checkSession(env, token) {
+export async function checkSession(env, token) {
   const [uid, exp, sig] = String(token ?? '').split('.');
   if (!/^\d{1,25}$/.test(uid ?? '') || !/^\d{9,11}$/.test(exp ?? '') || !sig || !env.DISCORD_TOKEN || +exp < Date.now() / 1000) return null;
   return same(await hmac(env, `${uid}.${exp}`), sig) ? uid : null;

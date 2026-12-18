@@ -51,6 +51,11 @@ export const bpTag = (mid, pid) => { const b = bpOf(mid, pid); return b ? `<span
 export const publicState = () => G.state;
 export const isAdmin = () => !!G.me?.admin; // 관리자로 로그인했을 때만 관리자 탭을 보여줘요
 export const balanceOf = (pid) => G.state?.balances[pid] ?? null;
+// 지각비 탭(late.js)도 같은 로그인을 써요
+export const api = (path, body) => call(path, body);
+export const me = () => G.me;
+export const token = () => G.token;
+export { loginBtn };
 
 /* ---------- 계산 ---------- */
 // 기준 시각(from) 바로 전의 가격. 없으면 첫 가격.

@@ -4,6 +4,7 @@ import { verifyKey } from 'discord-interactions';
 import { buildCommands } from './commands.js';
 import { Bank } from './bank.js';
 import { hasBank, bank, syncEarn, handleGspi, onCron, sessionToken, isAdmin } from './gspi.js';
+import { handleLate } from './late.js';
 import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp, riotNorm, findByRiot, computeMMR, mmrConfig, laneRater } from '../../js/core.js';
 
 const EPHEMERAL = 64;
@@ -508,6 +509,7 @@ export default {
     const path = new URL(request.url).pathname;
     if (path === '/replay') return handleReplay(request, env, ctx);
     if (path.startsWith('/gspi/') || path.startsWith('/auth/')) return handleGspi(request, env, { read, loadAll });
+    if (path.startsWith('/late/')) return handleLate(request, env, { read });
     if (new URL(request.url).pathname === '/register') {
       // 슬래시 명령어를 디스코드에 (다시) 등록해요. 정해진 목록으로 덮어쓰기만 해서 누가 호출해도 결과는 같아요.
       if (!env.DISCORD_TOKEN || !env.GITHUB_TOKEN) return new Response('DISCORD_TOKEN, GITHUB_TOKEN 시크릿이 아직 없어요.', { status: 503 });

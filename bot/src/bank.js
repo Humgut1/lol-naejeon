@@ -1,6 +1,7 @@
 // 포인트(BP)와 건스피 거래 기록을 맡는 저장소 — Cloudflare Durable Object (SQLite).
 // 요청을 한 번에 하나씩만 처리해서, 여러 사람이 동시에 눌러도 잔액이 꼬이지 않아요.
 // 모든 변화는 ledger 한 표에 한 줄씩 쌓여요. 잔액 = amount 합계, 보유 주식 = shares 합계.
+import { lateFee } from '../../js/core.js';
 export const SHARE = 1e6; // 주식 수는 100만분의 1 단위 정수로 저장해요 (소수점 거래)
 
 const SCHEMA = [
@@ -10,6 +11,10 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS ledger_ref ON ledger (ref)',
   'CREATE TABLE IF NOT EXISTS ticks (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, ts INTEGER NOT NULL, price INTEGER NOT NULL, info TEXT)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
+  // 지각비: 제보 한 건 = 한 줄. status: pending(확인 중) · ok(확정) · waived(봐줌, 0원) · rejected(거절). paid: 냈으면 낸 시각
+  `CREATE TABLE IF NOT EXISTS late (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, by TEXT NOT NULL, pid TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT, title TEXT, day TEXT NOT NULL,
+     mode TEXT NOT NULL, min INTEGER NOT NULL, fee INTEGER NOT NULL, memo TEXT, status TEXT NOT NULL DEFAULT 'pending', paid INTEGER, judge TEXT, img INTEGER NOT NULL DEFAULT 0)`,
+  'CREATE TABLE IF NOT EXISTS late_img (id INTEGER PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, pid TEXT NOT NULL, ts INTEGER NOT NULL, text TEXT NOT NULL, del INTEGER NOT NULL DEFAULT 0)',
 ];
 const bad = (msg) => { throw new Error(msg); };
@@ -123,6 +128,42 @@ export class Bank {
     if (!admin && r.pid !== pid) bad('내가 쓴 글만 지울 수 있어요');
     this.run('UPDATE posts SET del = 1 WHERE id = ?', int(id));
     return this.op_posts({ ticker: r.ticker });
+  }
+
+  /* ---------- 지각비 ---------- */
+  op_lateList() { return { rows: this.all('SELECT id, ts, by, pid, kind, ref, title, day, mode, min, fee, memo, status, paid, img FROM late ORDER BY day DESC, id DESC') }; }
+  op_lateAdd({ by, pid, kind, ref, title, day, mode, min, fee, memo, img }) {
+    // 같은 사람 · 같은 경기(또는 같은 날 같은 모임)는 한 번만
+    const dup = ref
+      ? this.all("SELECT id FROM late WHERE pid = ? AND status != 'rejected' AND ref = ?", pid, ref)[0]
+      : this.all("SELECT id FROM late WHERE pid = ? AND status != 'rejected' AND ref IS NULL AND kind = ? AND day = ? AND COALESCE(title, '') = ?", pid, kind, day, title ?? '')[0];
+    if (dup) bad('이미 제보된 지각이에요');
+    this.run('INSERT INTO late (ts, by, pid, kind, ref, title, day, mode, min, fee, memo, img) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', Date.now(), by, pid, kind, ref, title || null, day, mode, int(min), int(fee), memo || null, img ? 1 : 0);
+    const id = this.all('SELECT MAX(id) AS id FROM late')[0].id;
+    if (img) this.run('INSERT INTO late_img (id, mime, data) VALUES (?, ?, ?)', id, img.mime, img.data);
+    return { id, ...this.op_lateList() };
+  }
+  op_lateImg({ id }) { return this.all('SELECT mime, data FROM late_img WHERE id = ?', int(id))[0] ?? bad('사진이 없어요'); }
+  lateRow(id) { return this.all('SELECT * FROM late WHERE id = ?', int(id))[0] ?? bad('없는 제보예요'); }
+  // 확정 · 봐주기 · 거절 (관리자). fee 를 주면 그 금액으로, 봐주면 0원.
+  op_lateJudge({ id, status, fee = null, judge }) {
+    const r = this.lateRow(id);
+    if (r.paid && status !== 'ok') bad('이미 낸 지각비예요. 납부 표시를 먼저 풀어주세요');
+    this.run('UPDATE late SET status = ?, fee = ?, judge = ? WHERE id = ?', status, status === 'waived' ? 0 : fee ?? (r.status === 'waived' ? lateFee(r.mode, r.min) : r.fee), judge, r.id);
+    return this.op_lateList();
+  }
+  op_latePaid({ id, paid }) {
+    const r = this.lateRow(id);
+    if (paid && r.status !== 'ok') bad('확정된 지각비만 냈다고 표시할 수 있어요');
+    this.run('UPDATE late SET paid = ? WHERE id = ?', paid ? Date.now() : null, r.id);
+    return this.op_lateList();
+  }
+  // 지우기: 제보한 사람은 확인 중일 때만, 관리자는 언제든
+  op_lateDel({ id, pid, admin }) {
+    const r = this.lateRow(id);
+    if (!admin && (r.by !== pid || r.status !== 'pending')) bad('확인 중인 내 제보만 지울 수 있어요');
+    this.run('DELETE FROM late WHERE id = ?', r.id); this.run('DELETE FROM late_img WHERE id = ?', r.id);
+    return this.op_lateList();
   }
 
   /* ---------- 거래 ---------- */

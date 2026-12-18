@@ -326,3 +326,17 @@ export function computeMMR(players, matches, R, cfg = MMR) {
   }
   return { lane, delta, grade };
 }
+
+/* ---------- 지각비 ---------- */
+// 늦은 시간(분)에 따라 내는 돈. steps = [[이 분까지, 누적 금액], …], 마지막 칸이 최대 금액이에요.
+// 오프라인은 거리에 따라 첫 15분까지는 봐줄 수 있어요 (관리자가 "봐주기"로 0원 처리).
+export const LATE_RULES = {
+  online: { label: '온라인', emoji: '💻', steps: [[5, 2000], [10, 3000], [Infinity, 4500]], text: ['첫 5분 2,000원', '10분까지 +1,000원', '그 뒤 +1,500원'] },
+  offline: { label: '오프라인', emoji: '🚶', steps: [[15, 1000], [30, 3000], [Infinity, 4500]], grace: 15, text: ['첫 15분 1,000원 (거리에 따라 봐드려요)', '30분까지 +2,000원', '그 뒤 +1,500원'] },
+};
+export function lateFee(mode, min) {
+  const r = LATE_RULES[mode];
+  if (!r || !(min > 0)) return 0;
+  for (const [m, fee] of r.steps) if (min <= m) return fee;
+  return r.steps.at(-1)[1];
+}
