@@ -320,5 +320,20 @@
     "riotId": "리르보#KR1",
     "guest": true,
     "rpuuid": "e533e94b-ee37-5552-af24-95ea37a637af"
+  },
+  {
+    "id": "p39",
+    "discordId": "335435371577868305",
+    "name": "김도영",
+    "tier": "다이아",
+    "main": "ADC",
+    "sub": "TOP",
+    "riotId": "Ringo#KR2",
+    "champs": [
+      "카이사",
+      "베인",
+      "루시안"
+    ],
+    "division": "III"
   }
 ]
