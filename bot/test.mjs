@@ -350,6 +350,17 @@ assert.match(r.data.content, /🥇/);
     assert.equal(computeMMR([{ id: meP.id, tier: '골드', main: 'TOP', sub: 'MID' }], [], {}, mmrConfig(mm)).lane.TOP[meP.id].r, 1777); }
   assert.deepEqual((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrSeed', pid: meP.id, pos: 'TOP', value: null } })).mmr.seeds, {});
   assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrSeed', pid: meP.id, pos: 'XXX', value: 1 } })).status, 400);
+  { // 자체 기본 티어: 모든 라인 시작 점수가 그 티어 기준으로
+    const core = await import('../js/core.js');
+    const r1 = await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: '다이아', division: 'II' } });
+    assert.deepEqual(r1.mmr.tiers[meP.id], { tier: '다이아', division: 'II' });
+    const c1 = core.mmrConfig(r1.mmr), fake = { id: meP.id, tier: '에메랄드', division: 'I', main: 'TOP', sub: 'MID' };
+    assert.equal(core.mmrSeed(fake, 'TOP', c1), 1775); assert.equal(core.mmrSeed(fake, 'MID', c1), 1725); assert.equal(core.mmrSeed(fake, 'SUP', c1), 1625);
+    assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: '마스터', division: 'II' } })).mmr.tiers[meP.id].division, '');
+    assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: '다이아' } })).status, 400);
+    assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: '없는티어', division: 'I' } })).status, 400);
+    assert.deepEqual((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: null } })).mmr.tiers, {});
+  }
   // 종목토론방: 읽기는 누구나, 쓰기는 등록한 선수, 지우기는 쓴 사람이나 관리자
   assert.deepEqual((await J('/gspi/board?ticker=GSPA')).posts, []);
   assert.equal((await J('/gspi/board?ticker=NOPE')).status, 400);

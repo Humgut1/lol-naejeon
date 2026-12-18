@@ -1,6 +1,6 @@
 // 건스피(모의 투자)와 BP(BOOMSPERS POINT): 디스코드 로그인, 거래, 관리자, 가격 갱신.
 // 포인트와 거래 기록은 bank.js(Durable Object)에 있고, 여기서는 누가 무엇을 할 수 있는지만 따져요.
-import { TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT, BP_KO, MMR, MMR_KO, mmrConfig, POS } from '../../js/core.js';
+import { TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT, BP_KO, MMR, MMR_KO, mmrConfig, POS, TIER_SEED } from '../../js/core.js';
 
 export const hasBank = (env) => !!env.BANK;
 export async function bank(env, op, args = {}) {
@@ -101,14 +101,14 @@ function cleanConfig(c) {
 }
 
 // 레이팅 규칙 (관리자 페이지에서 바꿔요). 계산은 사이트가 하고, 봇은 값만 맡아 둬요.
-function cleanMMR(c, seeds) {
+function cleanMMR(c, cur) {
   const lim = { kNew: [1, 200], k: [1, 200], placement: [0, 100], sub: [-2000, 2000], off: [-2000, 2000], minGames: [1, 50] }, out = {};
   for (const k of Object.keys(MMR_KO)) out[k] = num(c?.[k] ?? MMR[k], ...lim[k]);
   out.perf = num(c?.perf ?? MMR.perf, 0, 1, false);
   out.since = num(c?.since ?? MMR.since, 0, 4e12);
   const g = (c?.grades ?? MMR.grades).map((v) => num(v, 0, 100, false));
   if (g.length !== 5 || g.some((v, i) => i && v <= g[i - 1])) throw new Error('등급 기준은 점점 커지는 숫자 5개로 적어주세요 (예: 5 15 35 65 90)');
-  return { ...out, grades: g, seeds };
+  return { ...out, grades: g, seeds: cur.seeds, tiers: cur.tiers };
 }
 
 // deps = { read, loadAll }: 저장소(GitHub)의 선수 · 경기를 읽는 함수 (index.js 에서 받아요)
@@ -172,11 +172,22 @@ export async function handleGspi(request, env, deps) {
         if (next.lev !== before) for (const t of TICKERS) await bank(env, 'rebase', { ticker: t.id }).catch(() => {});
         return reply(200, { config: await getConfig(env), ...(await resync()) });
       }
-      if (a === 'mmr' || a === 'mmrSeed') {
+      if (a === 'mmr' || a === 'mmrSeed' || a === 'mmrTier') {
         const cur = mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v);
         let next;
-        if (a === 'mmr') next = cleanMMR(body.mmr, cur.seeds);
-        else {
+        if (a === 'mmr') next = cleanMMR(body.mmr, cur);
+        else if (a === 'mmrTier') { // 자체 기본 티어: 그 사람의 모든 라인 시작 점수가 이 티어 기준으로 바뀌어요
+          if (!/^[\w-]{1,40}$/.test(String(body.pid ?? ''))) throw new Error('사람을 골라주세요');
+          const tiers = { ...cur.tiers };
+          if (body.tier == null) delete tiers[body.pid];
+          else {
+            if (!(body.tier in TIER_SEED)) throw new Error('티어를 골라주세요');
+            const hasDiv = !['마스터', '그랜드마스터', '챌린저'].includes(body.tier);
+            if (hasDiv && !['IV', 'III', 'II', 'I'].includes(body.division)) throw new Error('단계를 골라주세요');
+            tiers[body.pid] = { tier: body.tier, division: hasDiv ? body.division : '' };
+          }
+          next = { ...cur, tiers };
+        } else {
           if (!POS.includes(body.pos) || !/^[\w-]{1,40}$/.test(String(body.pid ?? ''))) throw new Error('사람과 라인을 골라주세요');
           const seeds = { ...cur.seeds }, key = body.pid + '|' + body.pos;
           if (body.value == null) delete seeds[key]; else seeds[key] = num(body.value, 0, 5000);

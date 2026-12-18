@@ -1,5 +1,5 @@
 // 내전 도우미 — 빌드 없이 돌아가는 정적 앱. 데이터는 data/*.json 에서 읽어요.
-import { POS, POS_KO, MVP_KO, tierLabel, computeStats, computeMMR, mmrConfig, isReplay, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance, laneRater, teamGaps } from './core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, computeMMR, mmrConfig, ownTier, isReplay, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance, laneRater, teamGaps } from './core.js';
 import { readRofl } from './rofl.js';
 import * as GS from './gspi.js';
 import { view as viewGuide } from './guide.js';
@@ -298,7 +298,7 @@ function viewMMR() {
     const rows = Object.entries(S.mmr.lane[pos]).filter(([id]) => S.P[id]).sort((a, b) => !!S.mmr.grade[pos][b[0]] - !!S.mmr.grade[pos][a[0]] || b[1].r - a[1].r);
     return `<section class="card"><h2>${POS_KO[pos]}</h2>
       ${rows.length ? rows.map(([id, x]) => { const g = S.mmr.grade[pos][id];
-        return `<button class="mrow" data-act="player" data-id="${id}"><span class="no num">${g ? g.rank : '-'}</span>${gradeBadge(g)}<span class="mn"><b>${esc(S.P[id].name)}</b><small>${MMR.seeds[id + '|' + pos] != null ? '<b class="own-tier">자체 티어</b>' : esc(tierLabel(S.P[id]))}${S.P[id].main === pos ? ' · 주 포지션' : S.P[id].sub === pos ? ' · 부 포지션' : ''}</small></span>
+        return `<button class="mrow" data-act="player" data-id="${id}"><span class="no num">${g ? g.rank : '-'}</span>${gradeBadge(g)}<span class="mn"><b>${esc(S.P[id].name)}</b><small>${S.mmrCfg.seeds[id + '|' + pos] != null ? '<b class="own-tier">자체 티어</b>' : S.mmrCfg.tiers[id] ? '<b class="own-tier">자체</b> ' + esc(tierLabel(ownTier(S.P[id], S.mmrCfg))) : esc(tierLabel(S.P[id]))}${S.P[id].main === pos ? ' · 주 포지션' : S.P[id].sub === pos ? ' · 부 포지션' : ''}</small></span>
           <span class="mr num"><b>${x.r}</b>${x.g ? `<small class="${x.r >= x.seed ? 'up' : 'down'}">${x.r >= x.seed ? '+' : ''}${x.r - x.seed} · ${x.w}승 ${x.g - x.w}패</small>` : '<small>시작 점수</small>'}</span></button>`; }).join('') : '<p class="empty">아직 기록이 없어요</p>'}</section>`; }).join('');
   return `<section class="card"><h2>라인별 내전 레이팅</h2>
     <p class="sub">${since.getUTCMonth() + 1}월 ${since.getUTCDate()}일부터 한 협곡 내전만 반영해요. 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}), 이기면 오르고 지면 내려가요. 강한 팀을 이기면 더 많이 오르고, 리플레이가 있으면 맞라인보다 잘한 만큼 최대 ${MMR.perf * 100}% 더 얹어요.</p>
