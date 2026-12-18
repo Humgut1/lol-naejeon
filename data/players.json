@@ -335,5 +335,20 @@
       "루시안"
     ],
     "division": "III"
+  },
+  {
+    "id": "p40",
+    "discordId": "629205324141953024",
+    "name": "민현준",
+    "tier": "골드",
+    "main": "TOP",
+    "sub": "MID",
+    "riotId": "hyeonjun0429#KR1",
+    "champs": [
+      "탈론",
+      "세트",
+      "럭스"
+    ],
+    "division": "IV"
   }
 ]
