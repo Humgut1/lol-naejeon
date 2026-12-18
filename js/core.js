@@ -271,7 +271,7 @@ export function matchBP(m, R, cfg) {
 //  · 승패: 상대 팀과의 평균 점수 차이로 변동폭이 정해져요 (그 라인 첫 10판은 K 40, 이후 24)
 //  · 지표: 리플레이가 있으면 맞라인과 KDA · 딜량 · 골드 · 킬관여를 비교해 변동폭을 최대 ±20% 조절
 //  · since 이전 경기는 넣지 않아요. 등록한 선수는 주 · 부 포지션에 시작 점수(티어 기준)로 먼저 올라가 있어요 (사용자 결정 2026-12-16)
-export const MMR = { placement: 10, kNew: 40, k: 24, sub: -50, off: -150, perf: 0.2, minGames: 3, since: Date.parse('2026-12-16T00:00:00+09:00'), grades: [5, 15, 35, 65, 90], seeds: {}, seedG: {}, tiers: {} };
+export const MMR = { placement: 10, kNew: 40, k: 24, sub: -50, off: -150, perf: 0.2, opp: 0.3, minGames: 3, since: Date.parse('2026-12-16T00:00:00+09:00'), grades: [5, 15, 35, 65, 90], seeds: {}, seedG: {}, tiers: {} };
 export const MMR_KO = { kNew: '변동 폭 · 배치 중 (K)', k: '변동 폭 · 배치 뒤 (K)', placement: '배치 판수 (그 라인)', sub: '부 포지션 시작 점수 보정', off: '그 밖의 라인 시작 점수 보정', minGames: '등급이 붙는 최소 판수' };
 export const GRADE_NAMES = ['S+', 'S', 'A', 'B', 'C', 'D'];
 // 관리자 페이지에서 바꾼 값(c)을 기본값 위에 덮어요. seeds['선수 id|포지션'] = 관리자가 직접 정한 시작 점수.
@@ -307,7 +307,10 @@ export function computeMMR(players, matches, R, cfg = MMR) {
     sides.forEach((s, n) => {
       const win = m.winner === s.side, exp = 1 / (1 + 10 ** ((avg[1 - n] - avg[n]) / 400));
       for (const e of s.team) {
-        const x = get(e.player, e.pos), base = (x.g < cfg.placement ? cfg.kNew : cfg.k) * ((win ? 1 : 0) - exp), perf = lanePerf(m, s.side, e);
+        // 기대 승률: 팀 평균 차이에 맞라인 상대와의 차이를 opp 만큼 섞어요 (더 센 맞라인을 이기면 더 오르고, 약한 맞라인에게 지면 더 내려가요)
+        const x = get(e.player, e.pos), foe = sides[1 - n].team.find((o) => o.pos === e.pos), w = foe ? cfg.opp ?? 0 : 0;
+        const mine = foe ? 1 / (1 + 10 ** (((avg[1 - n] - avg[n]) * (1 - w) + (get(foe.player, foe.pos).r - x.r) * w) / 400)) : exp;
+        const base = (x.g < cfg.placement ? cfg.kNew : cfg.k) * ((win ? 1 : 0) - mine), perf = lanePerf(m, s.side, e);
         const d = Math.round(base * (1 + (perf ?? 0) * cfg.perf * (win ? 1 : -1)));
         changes.push([x, e, d, win]);
       }

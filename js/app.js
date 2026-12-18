@@ -301,7 +301,7 @@ function viewMMR() {
         return `<button class="mrow" data-act="player" data-id="${id}"><span class="no num">${g ? g.rank : '-'}</span>${gradeBadge(g)}<span class="mn"><b>${esc(S.P[id].name)}</b><small>${S.mmrCfg.seeds[id + '|' + pos] != null ? '<b class="own-tier">자체 티어</b>' : S.mmrCfg.tiers[id] ? '<b class="own-tier">자체</b> ' + esc(tierLabel(ownTier(S.P[id], S.mmrCfg))) : esc(tierLabel(S.P[id]))}${S.P[id].main === pos ? ' · 주 포지션' : S.P[id].sub === pos ? ' · 부 포지션' : ''}</small></span>
           <span class="mr num"><b>${x.r}</b>${x.g ? `<small class="${x.r >= x.seed ? 'up' : 'down'}">${x.r >= x.seed ? '+' : ''}${x.r - x.seed} · ${x.w}승 ${x.g - x.w}패</small>` : '<small>시작 점수</small>'}</span></button>`; }).join('') : '<p class="empty">아직 기록이 없어요</p>'}</section>`; }).join('');
   return `<section class="card"><h2>라인별 내전 레이팅</h2>
-    <p class="sub">${since.getUTCMonth() + 1}월 ${since.getUTCDate()}일부터 한 협곡 내전만 반영해요. 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}), 이기면 오르고 지면 내려가요. 강한 팀을 이기면 더 많이 오르고, 리플레이가 있으면 맞라인보다 잘한 만큼 최대 ${MMR.perf * 100}% 더 얹어요.</p>
+    <p class="sub">${since.getUTCMonth() + 1}월 ${since.getUTCDate()}일부터 한 협곡 내전만 반영해요. 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}), 이기면 오르고 지면 내려가요. 강한 팀이나 나보다 점수가 높은 맞라인을 이기면 더 많이 오르고, 리플레이가 있으면 맞라인보다 잘한 만큼 최대 ${MMR.perf * 100}% 더 얹어요.</p>
     <p class="row small" style="gap:6px">${['S+', 'S', 'A', 'B', 'C', 'D'].map((g) => gradeBadge({ grade: g })).join('')}<span class="muted">라인별 순위로 나눠요 (상위 ${MMR.grades.join(' · ')}%). ${MMR.minGames}판 미만은 배치 중이에요. 팀 짜기에는 쓰지 않아요.</span></p></section>
   <div class="mmr-grid">${lanes}</div>`;
 }

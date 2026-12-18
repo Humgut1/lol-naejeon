@@ -56,7 +56,7 @@ export function view(C) {
       <div><h3>통계</h3><p>명예의 전당, 스탯 랭킹(딜량 · 시야 · 핑 …), 챔피언별 승률. 협곡과 칼바람은 따로 계산해요.</p></div>
       <div><h3>디스코드에서</h3>${cmd('/랭킹', '승수 상위 10명')}</div>
     </div>
-    <div class="gd-warn good"><b>🏅 라인별 레이팅</b><span>통계 탭의 <b>레이팅</b>에서 라인마다 내 점수와 등급(S+ · S · A · B · C · D)을 볼 수 있어요. ${since.getUTCMonth() + 1}월 ${since.getUTCDate()}일부터 한 협곡 내전만 반영하고, 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}). 이기면 오르고 지면 내려가는데, 강한 팀을 이기면 더 많이 오르고 맞라인보다 잘하면 최대 ${MMR.perf * 100}% 더 붙어요. 등급은 라인별 순위로 나누고(상위 ${MMR.grades.join(' · ')}%), 그 라인 ${MMR.minGames}판부터 붙어요. 팀 짜기에는 쓰지 않아요.</span></div>
+    <div class="gd-warn good"><b>🏅 라인별 레이팅</b><span>통계 탭의 <b>레이팅</b>에서 라인마다 내 점수와 등급(S+ · S · A · B · C · D)을 볼 수 있어요. ${since.getUTCMonth() + 1}월 ${since.getUTCDate()}일부터 한 협곡 내전만 반영하고, 그 판에 선 라인의 점수만 움직여요. 시작 점수는 현재 티어(부 포지션 ${MMR.sub}, 그 밖의 라인 ${MMR.off}). 이기면 오르고 지면 내려가는데, 강한 팀이나 나보다 점수가 높은 맞라인을 이기면 더 많이 오르고 맞라인보다 잘하면 최대 ${MMR.perf * 100}% 더 붙어요. 등급은 라인별 순위로 나누고(상위 ${MMR.grades.join(' · ')}%), 그 라인 ${MMR.minGames}판부터 붙어요. 5:5 팀 짜기는 이 점수로 맞춰요.</span></div>
     ${shot('player', '개인 전적 화면')}
     <a class="${C.btn()}" href="#/matches">전적 보기</a> <a class="${C.btn()}" href="#/rank">통계 보기</a>
   </section>
