@@ -355,7 +355,7 @@ assert.match(r.data.content, /🥇/);
     const r1 = await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: '다이아', division: 'II' } });
     assert.deepEqual(r1.mmr.tiers[meP.id], { tier: '다이아', division: 'II' });
     const c1 = core.mmrConfig(r1.mmr), fake = { id: meP.id, tier: '에메랄드', division: 'I', main: 'TOP', sub: 'MID' };
-    assert.equal(core.mmrSeed(fake, 'TOP', c1), 1775); assert.equal(core.mmrSeed(fake, 'MID', c1), 1725); assert.equal(core.mmrSeed(fake, 'SUP', c1), 1625);
+    assert.equal(core.mmrSeed(fake, 'TOP', c1), 1775); assert.equal(core.mmrSeed(fake, 'MID', c1), 1775); assert.equal(core.mmrSeed(fake, 'SUP', c1), 1775); // 자체 티어면 라인 보정 없이 그 티어 점수
     assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: '마스터', division: 'II' } })).mmr.tiers[meP.id].division, '');
     assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: '다이아' } })).status, 400);
     assert.equal((await J('/gspi/admin', { token: adminTok, body: { action: 'mmrTier', pid: meP.id, tier: '없는티어', division: 'I' } })).status, 400);

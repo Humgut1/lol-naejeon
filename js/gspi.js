@@ -317,7 +317,7 @@ export function viewAdmin() {
   // 레이팅: 사람 × 라인 표. 칸마다 지금 점수와 ✏️ (시작 점수 = 자체 티어 정하기)
   const cell = (p, pos) => { const x = C.S.mmr?.lane[pos][p.id], own = mc.seeds[p.id + '|' + pos] != null, v = x?.r ?? mmrSeed(p, pos, mc);
     return `<button class="acell ${own ? 'own' : ''} ${p.main === pos ? 'main' : p.sub === pos ? 'sub' : 'off'}" data-act="aseedit" data-id="${p.id}|${pos}" aria-label="${C.esc(p.name)} ${POS_KO[pos]} 고치기"><b class="num">${v}</b><small>${own ? '자체' : p.main === pos ? '주' : p.sub === pos ? '부' : ''}${x?.g ? ` ${x.g}판` : ''}</small><i>✏️</i></button>`; };
-  return head + `<section class="card"><h2>사람별 레이팅</h2><p class="sub"><b>이름</b>을 누르면 그 사람의 <b>자체 티어</b>를 정할 수 있어요 (예: 에메랄드 → 다이아, 모든 라인 시작 점수가 같이 바뀌어요). 칸을 누르면 그 사람 · 그 라인의 <b>시작 점수</b>를 직접 정할 수 있어요. 직접 정한 칸은 <b class="own-tier">자체</b>로 표시되고, 레이팅 화면에도 "자체 티어"로 나와요. 숫자는 지금 점수예요 (경기를 하면 시작 점수에서 오르내려요).</p>
+  return head + `<section class="card"><h2>사람별 레이팅</h2><p class="sub"><b>이름</b>을 누르면 그 사람의 <b>자체 티어</b>를 정할 수 있어요 (예: 에메랄드 → 다이아, 모든 라인 시작 점수가 그 티어 점수가 돼요). 칸을 누르면 그 사람 · 그 라인의 <b>시작 점수</b>를 직접 정할 수 있어요. 직접 정한 칸은 <b class="own-tier">자체</b>로 표시되고, 레이팅 화면에도 "자체 티어"로 나와요. 숫자는 지금 점수예요 (경기를 하면 시작 점수에서 오르내려요).</p>
     <div class="mtable"><div class="mhead"><span>선수</span>${POS.map((k) => `<span>${POS_KO[k]}</span>`).join('')}</div>
       ${people.filter((p) => !p.guest).sort((a, b) => mmrSeed(b, b.main, mc) - mmrSeed(a, a.main, mc)).map((p) => `<div class="mline"><button class="an atier" data-act="atieredit" data-id="${p.id}" aria-label="${C.esc(p.name)} 자체 티어 고치기"><b>${C.esc(p.name)}</b><small>${mc.tiers[p.id] ? `<b class="own-tier">자체</b> ${C.esc(tierLabel(ownTier(p, mc)))}` : C.esc(p.tier ? tierLabel(p) : '티어 없음')} ✏️</small></button>${POS.map((k) => cell(p, k)).join('')}</div>`).join('')}</div>
   </section>
@@ -346,7 +346,7 @@ function tierSheet(pid) {
   return openSheet(`<h2>${C.esc(p.name)} 자체 티어</h2>
     <p class="small muted" style="margin-top:4px">솔랭 티어 <b>${C.esc(p.tier ? tierLabel(p) : '없음')}</b>${own ? ` · 지금은 자체 티어 <b>${C.esc(tierLabel(cur))}</b>` : ''}</p>
     <div class="row" style="margin:12px 0;gap:8px"><select id="at-tier" class="asel">${opt(Object.keys(TIER_SEED), cur.tier ?? '골드')}</select><select id="at-div" class="asel">${opt(['IV', 'III', 'II', 'I'], cur.division ?? 'IV')}</select></div>
-    <p class="small muted" style="margin:0 0 12px">이 사람의 모든 라인 시작 점수가 이 티어 기준으로 바뀌어요 (부 포지션 · 그 밖 보정은 그대로). 마스터 이상은 단계가 없어요. 라인 칸에서 숫자로 직접 정한 값이 있으면 그 칸은 그 숫자가 먼저예요.</p>
+    <p class="small muted" style="margin:0 0 12px">이 사람의 모든 라인 시작 점수가 이 티어 점수로 바뀌어요 (부 포지션 · 그 밖 감점 없이 똑같이). 마스터 이상은 단계가 없어요. 라인 칸에서 숫자로 직접 정한 값이 있으면 그 칸은 그 숫자가 먼저예요.</p>
     <button class="gbuy wide" data-act="atier" data-id="${pid}">자체 티어로 저장</button>
     ${own ? `<button class="${C.btn()} wide" style="margin-top:8px;width:100%" data-act="atieroff" data-id="${pid}">솔랭 티어로 되돌리기</button>` : ''}`, '#at-tier');
 }
