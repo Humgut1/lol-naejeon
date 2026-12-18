@@ -78,6 +78,7 @@ console.log(r.data.content, '\n');
 const [re] = r.data.components[0].components;
 assert.equal(r.data.components[0].components.length, 1); assert.ok(re.custom_id.startsWith('re|') && re.custom_id.length <= 100, 'custom_id 길이');
 assert.match(r.data.content, /리플레이로만 기록/);
+assert.match(r.data.content, /레이팅 차 — 팀 평균 \d+ · 미드\+정글 \d+ · 원딜\+서폿 \d+ · 탑 \d+/, '라인별 레이팅으로 팀을 짜요');
 const msg = { id: '555', content: r.data.content };
 
 r = await send({ type: 3, message: msg, data: { custom_id: re.custom_id } });

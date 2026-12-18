@@ -480,3 +480,5 @@ button.fame:hover { transform: translateY(-2px); background: var(--carrot-weak);
 .aline { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid var(--stroke); } .aline .an { flex: 1; } .aline > b { min-width: 96px; text-align: right; }
 .apen { width: 34px; height: 34px; border-radius: 10px; background: var(--layer); font-size: 14px; } .apen:hover { background: var(--layer-2); }
 #sheet-content #aa-memo { height: 40px; border: 1px solid var(--stroke); border-radius: 10px; background: var(--bg); color: inherit; font: inherit; padding: 0 10px; }
+.gapchip { background: var(--layer); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--fg-sub); } .gapchip.warn { color: var(--up); background: color-mix(in srgb, var(--up) 10%, transparent); }
+.team li .rt b { color: var(--fg); }

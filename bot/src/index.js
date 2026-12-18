@@ -4,7 +4,7 @@ import { verifyKey } from 'discord-interactions';
 import { buildCommands } from './commands.js';
 import { Bank } from './bank.js';
 import { hasBank, bank, syncEarn, handleGspi, onCron, sessionToken, isAdmin } from './gspi.js';
-import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp, riotNorm, findByRiot } from '../../js/core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp, riotNorm, findByRiot, computeMMR, mmrConfig, laneRater } from '../../js/core.js';
 
 const EPHEMERAL = 64;
 const json = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
@@ -30,7 +30,11 @@ const matchesText = (ms) => '[\n' + ms.map((m) => '  ' + JSON.stringify(m)).join
 async function loadAll(env) {
   const [players, matches, rulesets] = await Promise.all([read(env, 'players'), read(env, 'matches'), read(env, 'rulesets')]);
   const R = Object.fromEntries(rulesets.data.map((r) => [r.id, r]));
-  return { players: players.data, matches: matches.data, rulesets: rulesets.data, R, st: computeStats(players.data, matches.data, R) };
+  // 팀 짜기에 쓰는 라인별 레이팅 (규칙 · 자체 티어는 관리자 페이지에서 정한 값)
+  let cfg = mmrConfig(null);
+  try { if (hasBank(env)) cfg = mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v); } catch (e) { console.log('레이팅 설정 읽기 실패', e.message); }
+  const lr = laneRater(computeMMR(players.data, matches.data, R, cfg), cfg);
+  return { players: players.data, matches: matches.data, rulesets: rulesets.data, R, st: computeStats(players.data, matches.data, R), lr };
 }
 
 // 경기가 생기거나 바뀌면 그 경기의 포인트(BP)를 다시 맞춰요. 포인트 쪽이 실패해도 경기 기록은 그대로 둬요.
@@ -48,10 +52,11 @@ const row = (...components) => ({ type: 1, components });
 
 function teamMessage(rule, option, optIndex, ids) {
   const withPos = option.blue.members.some((m) => m.pos);
-  const line = (t) => t.members.map((m) => `${m.pos ? `\`${POS_KO[m.pos]}\` ` : ''}**${m.p.name}** (${tierLabel(m.p)})`).join(withPos ? '\n' : ' · ');
+  const line = (t) => t.members.map((m) => `${m.pos ? `\`${POS_KO[m.pos]}\` ` : ''}**${m.p.name}** (${option.lanes ? `${m.score} · ` : ''}${tierLabel(m.p)})`).join(withPos ? '\n' : ' · ');
+  const g = option.gaps, gapLine = g ? `\n\n-# 레이팅 차 — 팀 평균 ${Math.round(g.total)} · 미드+정글 ${Math.round(g.midjgl)} · 원딜+서폿 ${Math.round(g.bot)} · 탑 ${Math.round(g.top)}` : '';
   const order = [...option.blue.members, ...option.red.members].map((m) => m.p.id).join(',');
   return {
-    content: `${rule.emoji} **${rule.name}** · ${optIndex + 1}안\n\n🟦 **블루**\n${line(option.blue)}\n\n🟥 **레드**\n${line(option.red)}\n\n-# 경기가 끝나면 \`/리플레이\` 로 리플레이를 올려주세요. 리플레이로만 기록돼요.`,
+    content: `${rule.emoji} **${rule.name}** · ${optIndex + 1}안\n\n🟦 **블루**\n${line(option.blue)}\n\n🟥 **레드**\n${line(option.red)}${gapLine}\n\n-# 경기가 끝나면 \`/리플레이\` 로 리플레이를 올려주세요. 리플레이로만 기록돼요.`,
     // 승패 버튼은 없앴어요. 전적 · 통계 · BP · 레이팅은 리플레이로 올라온 경기만 넣어요 (사용자 결정 2026-12-16).
     components: [row(
       btn('다시 짜기', `re|${rule.id}|${(optIndex + 1) % 3}|${ids.join(',')}`),
@@ -71,7 +76,7 @@ function captainMessage(rule, res) {
 function makeTeams(all, ruleId, ids, optIndex) {
   const rule = all.R[ruleId];
   const P = Object.fromEntries(all.players.map((p) => [p.id, p]));
-  const res = balance(ids.map((id) => P[id]), rule, all.st);
+  const res = balance(ids.map((id) => P[id]), rule, all.st, all.lr);
   if (res.kind === 'captain') return captainMessage(rule, res);
   const i = Math.min(optIndex, res.options.length - 1);
   return teamMessage(rule, res.options[i], i, ids);

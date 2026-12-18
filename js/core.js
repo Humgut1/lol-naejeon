@@ -121,8 +121,35 @@ function assignTeam(team, mode, rate) {
   return mode === 'offrole' ? { pos: best.pos, pen: best.c, eff: raw } : { pos: best.pos, pen: best.c, eff: raw - best.c };
 }
 
-// players: 참가자 객체 배열, st: computeStats 결과
-export function balance(players, rule, st) {
+// 5:5 라인전 밸런싱에 쓰는 무게 (사용자 결정 2026-12-18).
+//  · total  = 팀 전체 레이팅 합의 차이 (1명당)
+//  · midjgl = 미드+정글 묶음의 차이, bot = 원딜+서폿 묶음의 차이 (1명당) — 이 둘이 비슷해야 게임이 팽팽해요
+//  · top    = 탑끼리의 차이 (덜 중요하지만 벌어지면 다른 데서 메워야 해요)
+//  · pref   = 주 · 부 포지션이 아닌 자리에 세운 만큼의 감점, keep = 팀마다 따져보는 라인 배정 수
+//  · lane   = 다섯 라인 각각의 맞라인 차이 평균 (한 라인만 크게 벌어지는 걸 막아요)
+export const BAL = { total: 1, midjgl: 0.7, bot: 0.6, top: 0.25, lane: 0.2, pref: 1, keep: 6 };
+// 두 팀의 라인별 점수(r = { TOP, JGL, MID, ADC, SUP })로 차이들을 구해요.
+export function teamGaps(a, b) {
+  const sum = (r) => POS.reduce((n, k) => n + r[k], 0);
+  return { total: Math.abs(sum(a) - sum(b)) / 5, midjgl: Math.abs(a.MID + a.JGL - b.MID - b.JGL) / 2, bot: Math.abs(a.ADC + a.SUP - b.ADC - b.SUP) / 2, top: Math.abs(a.TOP - b.TOP), lane: POS.reduce((n, k) => n + Math.abs(a[k] - b[k]), 0) / 5 };
+}
+const gapScore = (g) => BAL.total * g.total + BAL.midjgl * g.midjgl + BAL.bot * g.bot + BAL.top * g.top + BAL.lane * g.lane;
+const PERM_IDX = PERMS.map((perm) => perm.map((k) => POS.indexOf(k)));
+// 팀 하나의 라인 배정 후보: 포지션 불일치가 적은 순으로 keep 개. cost[i][라인] · rating[i][라인] 은 미리 계산해 둔 표.
+function laneOptions(team, cost, rating) {
+  const best = [];
+  for (let n = 0; n < PERM_IDX.length; n++) {
+    const perm = PERM_IDX[n]; let c = 0;
+    for (let i = 0; i < 5; i++) c += cost[team[i]][perm[i]];
+    if (best.length === BAL.keep && c >= best[best.length - 1].c) continue;
+    let at = best.length; while (at > 0 && best[at - 1].c > c) at--;
+    best.splice(at, 0, { c, n }); if (best.length > BAL.keep) best.pop();
+  }
+  return best.map(({ c, n }) => { const r = {}; team.forEach((pi, i) => { r[PERMS[n][i]] = rating[pi][PERM_IDX[n][i]]; }); return { c, pos: PERMS[n], r }; });
+}
+
+// players: 참가자 객체 배열, st: computeStats 결과, lr(p, pos): 그 사람이 그 라인에 섰을 때의 레이팅 (없으면 티어 점수만으로 맞춰요)
+export function balance(players, rule, st, lr = null) {
   const rate = (p) => st[p.id].score;
   const ps = [...players].sort((a, b) => rate(b) - rate(a));
   const n = ps.length, half = n / 2;
@@ -133,7 +160,36 @@ export function balance(players, rule, st) {
     return { kind: 'captain', captains: [c1, c2], rest, order };
   }
 
-  // 모든 반반 조합을 다 따져봐요 (10명이면 126가지).
+  // 5:5 이고 라인을 정하는 룰(포지션 맞춤 · 주포 금지)에 라인별 레이팅이 있으면: 라인 묶음까지 맞춰요.
+  if (lr && half === 5 && (rule.positions === 'prefer' || rule.positions === 'offrole')) {
+    const costOf = rule.positions === 'offrole' ? offCost : prefCost;
+    const cost = ps.map((p) => POS.map((k) => costOf(p, k))), rating = ps.map((p) => POS.map((k) => lr(p, k)));
+    const idx = ps.map((_, i) => i), out = [];
+    for (let mask = 1; mask < 1 << n; mask += 2) {
+      let bits = 0; for (let v = mask; v; v &= v - 1) bits++;
+      if (bits !== half) continue;
+      const ai = idx.filter((i) => mask & (1 << i)), bi = idx.filter((i) => !(mask & (1 << i)));
+      const optsB = laneOptions(bi, cost, rating);
+      let best = null;
+      for (const a of laneOptions(ai, cost, rating)) for (const b of optsB) {
+        const gaps = teamGaps(a.r, b.r), score = gapScore(gaps) + (BAL.pref * (a.c + b.c)) / half;
+        if (!best || score < best.score) best = { a, b, gaps, score };
+      }
+      out.push({ ...best, A: ai.map((i) => ps[i]), B: bi.map((i) => ps[i]) });
+    }
+    out.sort((x, y) => x.score - y.score);
+    const options = out.slice(0, 3).map((o) => {
+      const flip = Math.random() < 0.5; // 진영은 무작위로
+      const [T1, t1, T2, t2] = flip ? [o.B, o.b, o.A, o.a] : [o.A, o.a, o.B, o.b];
+      const side = (T, t) => ({ avg: POS.reduce((x, k) => x + t.r[k], 0) / half,
+        members: T.map((p, i) => ({ p, pos: t.pos[i], score: t.r[t.pos[i]] })).sort((x, y) => POS.indexOf(x.pos) - POS.indexOf(y.pos)) });
+      const blue = side(T1, t1), red = side(T2, t2);
+      return { blue, red, diff: Math.abs(blue.avg - red.avg), gaps: o.gaps, lanes: true };
+    });
+    return { kind: 'teams', options };
+  }
+
+  // 그 밖(칼바람 · 포지션 랜덤 · 10명이 아닐 때): 모든 반반 조합을 티어 점수로 따져봐요 (10명이면 126가지).
   const scoreMode = rule.positions === 'random' ? 'none' : rule.positions;
   const out = [];
   for (let mask = 1; mask < 1 << n; mask += 2) {
@@ -157,6 +213,8 @@ export function balance(players, rule, st) {
   });
   return { kind: 'teams', options };
 }
+// 라인별 레이팅 표(computeMMR 결과)에서 "이 사람이 이 라인에 서면 몇 점"을 꺼내요. 그 라인을 뛴 적이 없으면 시작 점수(자체 티어 포함).
+export const laneRater = (mmr, cfg) => (p, pos) => mmr.lane[pos]?.[p.id]?.r ?? mmrSeed(p, pos, cfg);
 
 /* ---------- 건스피 · BP (BOOMSPERS POINT) ---------- */
 // 종목: 솔랭 점수가 곧 가격이에요.

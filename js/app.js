@@ -1,5 +1,5 @@
 // 내전 도우미 — 빌드 없이 돌아가는 정적 앱. 데이터는 data/*.json 에서 읽어요.
-import { POS, POS_KO, MVP_KO, tierLabel, computeStats, computeMMR, mmrConfig, isReplay, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance } from './core.js';
+import { POS, POS_KO, MVP_KO, tierLabel, computeStats, computeMMR, mmrConfig, isReplay, champStats, mvp, laneGap, riotNorm, findByRiot as coreFindByRiot, balance as coreBalance, laneRater, teamGaps } from './core.js';
 import { readRofl } from './rofl.js';
 import * as GS from './gspi.js';
 import { view as viewGuide } from './guide.js';
@@ -92,7 +92,7 @@ function compute() {
   S.mmr = computeMMR(S.players, all, S.R, S.mmrCfg); // 라인별 내전 레이팅 (보여주기용, 설정은 관리자 페이지)
 }
 const kda = (x) => (x.kg ? ((x.k + x.a) / Math.max(1, x.d)).toFixed(2) : '-');
-const balance = (ids, rule) => coreBalance(ids.map((id) => S.P[id]), rule, S.st);
+const balance = (ids, rule) => coreBalance(ids.map((id) => S.P[id]), rule, S.st, laneRater(S.mmr, S.mmrCfg)); // 라인별 레이팅(자체 티어 포함)으로 맞춰요
 
 /* ---------- 화면: 팀 짜기 ---------- */
 const posTag = (p, pos) => (pos ? `<span class="pos ${p && p.main !== pos && p.sub !== pos ? 'off' : ''}">${POS_KO[pos]}</span>` : '');
@@ -139,11 +139,13 @@ function viewResult(rule) {
     </section>`;
   }
   const o = res.options[S.opt];
-  const team = (t, cls, nm) => `<div class="team ${cls}"><h3><span>${nm}</span><span class="num">티어 점수 ${Math.round(t.avg)}</span></h3><ul>${t.members.map((m, i) => `<li class="drag ${S.pick === cls + '|' + i ? 'pick' : ''}" draggable="true" data-act="tswap" data-id="${cls}|${i}">${posTag(m.p, m.pos)}<span class="nm">${esc(m.p.name)}</span><span class="rt">${esc(tierLabel(m.p))}</span></li>`).join('')}</ul></div>`;
+  const team = (t, cls, nm) => `<div class="team ${cls}"><h3><span>${nm}</span><span class="num">${o.lanes ? '평균 레이팅' : '티어 점수'} ${Math.round(t.avg)}</span></h3><ul>${t.members.map((m, i) => `<li class="drag ${S.pick === cls + '|' + i ? 'pick' : ''}" draggable="true" data-act="tswap" data-id="${cls}|${i}">${posTag(m.p, m.pos)}<span class="nm">${esc(m.p.name)}</span><span class="rt">${o.lanes ? `<b class="num">${m.score}</b> · ` : ''}${esc(tierLabel(m.p))}</span></li>`).join('')}</ul></div>`;
+  const gap = (label, v, warn) => `<span class="gapchip ${v >= warn ? 'warn' : ''}">${label} <b class="num">${Math.round(v)}</b></span>`;
   return `<section class="card" id="result">
     <div class="row between"><h2>${rule.emoji} 이렇게 나눠봤어요</h2>
       <div class="chips">${res.options.map((x, i) => `${chip(i === S.opt, 'opt', `${i}`, `${i + 1}안`)}`).join('')}</div></div>
-    <p class="small muted" style="margin-top:6px">${o.custom ? '<b>직접 바꾼 조합이에요</b>' : '티어와 포지션만으로 맞춘 조합이에요'} · 평균 티어 점수 차 ${Math.round(o.diff)}</p>
+    <p class="small muted" style="margin-top:6px">${o.custom ? '<b>직접 바꾼 조합이에요</b>' : o.lanes ? '라인별 레이팅으로 맞춘 조합이에요 (팀 전체 · 미드+정글 · 원딜+서폿 · 탑 순으로 차이를 줄여요)' : '티어와 포지션만으로 맞춘 조합이에요'}${o.lanes ? '' : ` · 평균 티어 점수 차 ${Math.round(o.diff)}`}</p>
+    ${o.gaps ? `<p class="row" style="gap:6px;margin-top:8px">${gap('팀 평균 차', o.gaps.total, 40)}${gap('미드+정글 차', o.gaps.midjgl, 80)}${gap('원딜+서폿 차', o.gaps.bot, 80)}${gap('탑 차', o.gaps.top, 200)}</p>` : ''}
     <p class="small muted" style="margin-top:4px">✋ 사람을 끌어서 다른 사람 위에 놓으면 둘의 자리(팀 · 라인)가 바뀌어요. 휴대폰에서는 두 사람을 차례로 누르면 돼요.</p>
     <div class="vs" style="margin-top:12px">${team(o.blue, 'blue', '블루')}${team(o.red, 'red', '레드')}</div>
     ${o.blue.members.some((m) => m.pos) ? '<p class="small muted" style="margin-top:8px"><span class="pos off">주황</span> 은 주/부 포지션이 아닌 자리예요.</p>' : ''}
@@ -161,6 +163,10 @@ function swapSlots(a, b) {
   const at = (k) => { const [side, i] = k.split('|'); return o[side]?.members[+i]; }, x = at(a), y = at(b);
   if (!x || !y) return;
   [x.p, y.p] = [y.p, x.p]; [x.score, y.score] = [y.score, x.score];
+  if (o.lanes) { // 라인이 바뀌면 그 라인 레이팅으로 다시 봐요
+    const lr = laneRater(S.mmr, S.mmrCfg), r = (t) => Object.fromEntries(t.members.map((m) => [m.pos, (m.score = lr(m.p, m.pos))]));
+    o.gaps = teamGaps(r(o.blue), r(o.red));
+  }
   for (const side of ['blue', 'red']) o[side].avg = o[side].members.reduce((n, m) => n + (m.score ?? 0), 0) / o[side].members.length;
   o.diff = Math.abs(o.blue.avg - o.red.avg); o.custom = true;
 }
