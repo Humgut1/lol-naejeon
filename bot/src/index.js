@@ -444,6 +444,21 @@ async function rawKeys(request, env) {
   return new Response(JSON.stringify({ gid: raw.gid, ts: raw.ts, players: rows.length, keys }), { headers: head });
 }
 
+// 확인용: 우리 내전 경기가 Riot 공식 기록(match-v5)에서 조회되는지. 전적에 있는 경기 번호만 물어봐요.
+async function riotCheck(request, env) {
+  const head = { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, out = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: head });
+  const gid = new URL(request.url).searchParams.get('gid') ?? '';
+  if (!env.RIOT_API_KEY) return out({ error: 'RIOT_API_KEY 가 없어요' }, 500);
+  const matches = (await read(env, 'matches')).data;
+  if (!matches.some((m) => m.id === 'r' + gid || m.replayId === gid)) return out({ error: '전적에 있는 경기 번호만 확인할 수 있어요' }, 400);
+  const get = async (url) => { const r = await fetch(url, { headers: { 'X-Riot-Token': env.RIOT_API_KEY } }); return { status: r.status, body: await r.json().catch(() => null) }; };
+  const m = await get(`https://asia.api.riotgames.com/lol/match/v5/matches/KR_${gid}`), t = await get(`https://asia.api.riotgames.com/lol/match/v5/matches/KR_${gid}/timeline`);
+  const info = m.body?.info, p0 = info?.participants?.[0];
+  return out({ gid, match: m.status, timeline: t.status, message: m.body?.status?.message ?? null,
+    info: info ? { gameType: info.gameType, gameMode: info.gameMode, queueId: info.queueId, participants: info.participants?.length, hasChallenges: !!p0?.challenges, soloKills: info.participants?.map((p) => p.challenges?.soloKills ?? null) } : null,
+    kills: t.body?.info?.frames ? t.body.info.frames.flatMap((f) => f.events ?? []).filter((e) => e.type === 'CHAMPION_KILL').length : null });
+}
+
 async function handleReplay(request, env, ctx) {
   const site = new URL(env.SITE_URL).origin, from = request.headers.get('origin') ?? '';
   const cors = { 'access-control-allow-origin': from === site || /^http:\/\/localhost(:\d+)?$/.test(from) ? from : site, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS', vary: 'origin' };
@@ -530,6 +545,7 @@ export default {
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
     if (path === '/replay/keys' && request.method === 'GET') return rawKeys(request, env);
+    if (path === '/replay/riot' && request.method === 'GET') return riotCheck(request, env);
     if (path === '/replay') return handleReplay(request, env, ctx);
     if (path.startsWith('/gspi/') || path.startsWith('/auth/')) return handleGspi(request, env, { read, loadAll });
     if (path.startsWith('/late/')) return handleLate(request, env, { read });
