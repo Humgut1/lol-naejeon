@@ -351,5 +351,20 @@
     ],
     "division": "IV",
     "rpuuid": "c04f51b8-ec40-5ecf-ae1b-0ee41ac83e00"
+  },
+  {
+    "id": "p41",
+    "discordId": "429260080115089409",
+    "name": "서영수",
+    "tier": "다이아",
+    "main": "JGL",
+    "sub": "MID",
+    "riotId": "무죄인간영하이#282",
+    "champs": [
+      "비에고",
+      "벨베스",
+      "리 신"
+    ],
+    "division": "III"
   }
 ]
