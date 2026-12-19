@@ -391,7 +391,7 @@ function leaders(pool) {
   const top = (f) => { const p = [...act].sort((a, b) => f(b) - f(a))[0]; return p && f(p) > 0 ? p.id : null; };
   const x = (p) => S.sp[pool][p.id];
   return {
-    dmg: top((p) => (x(p).dg ? x(p).dmg / x(p).dg : 0)), tank: top((p) => x(p).mvp.tank), care: top((p) => x(p).mvp.care),
+    dmg: top((p) => (x(p).nsDur ? x(p).nsDmg / x(p).nsDur : 0)), tank: top((p) => x(p).mvp.tank), care: top((p) => x(p).mvp.care),
     kda: top((p) => (x(p).kg >= 2 ? (x(p).k + x(p).a) / Math.max(1, x(p).d) : 0)), games: top((p) => (x(p).g >= 5 ? x(p).g : 0)),
     tower: top((p) => (x(p).ng ? x(p).tdmg / x(p).ng : 0)), steal: top((p) => x(p).steal), ward: top((p) => (x(p).ng ? x(p).wards / x(p).ng : 0)), wkill: top((p) => (x(p).ng ? x(p).wkill / x(p).ng : 0)),
   };
@@ -433,7 +433,7 @@ function hallOfFame(pool) {
   const cards = [];
   const add = (emoji, title, p, value, champ) => p && cards.push({ emoji, title, p, value, champ });
   let p;
-  if ((p = top((q) => (x(q).dg ? x(q).dmg / x(q).dg : 0)))) add('🗡️', '딜량왕', p, `평균 ${Math.round(x(p).dmg / x(p).dg).toLocaleString()}`);
+  if ((p = top((q) => (x(q).nsDur ? x(q).nsDmg / x(q).nsDur : 0)))) add('🗡️', '딜량왕', p, `DPM ${Math.round(x(p).nsDmg / (x(p).nsDur / 60)).toLocaleString()}`);
   if ((p = top((q) => (x(q).kg >= 2 ? (x(q).k + x(q).a) / Math.max(1, x(q).d) : 0)))) add('⚔️', 'KDA 장인', p, `KDA ${kda(x(p))}`);
   if ((p = top((q) => x(q).mvp.tank))) add('🛡️', '든든한 방패', p, `탱킹 1등 ${x(p).mvp.tank}회`);
   if ((p = top((q) => x(q).mvp.care))) add('💚', '수호천사', p, `케어 1등 ${x(p).mvp.care}회`);
@@ -494,8 +494,8 @@ const STATS = [
   ['🩸', '평균 킬', (x) => per(x.k, x.kg), f1],
   ['🤝', '평균 어시스트', (x) => per(x.a, x.kg), f1],
   ['🛟', '평균 데스 (적은 순)', (x) => per(x.d, x.kg), f1, true],
-  ['🗡️', '평균 딜량', (x) => per(x.dmg, x.dg), int],
-  ['🔥', '분당 딜량', (x) => per(x.dmg, x.dur / 60), int],
+  ['🔥', 'DPM (분당 딜량 · 서폿으로 한 판 제외)', (x) => per(x.nsDmg, x.nsDur / 60), int],
+  ['🤺', '솔로킬', (x) => (x.sg ? x.solo : null), (v) => v + '회', false, true],
   ['🛡️', '평균 받은 피해', (x) => per(x.taken, x.dg), int],
   ['💚', '평균 회복 · 보호막', (x) => per(x.heal, x.dg), int],
   ['성장'],
@@ -587,7 +587,7 @@ function viewPlayer(id) {
   const vs = Object.entries(vsMap).sort((a, b) => b[1].g - a[1].g || b[1].w - a[1].w).slice(0, 8);
   const wrRow = (label, v, act = '') => `<div class="statrow" ${act}><span class="sl">${label}</span><span class="wrbar"><i style="width:${pct(v.w, v.g)}%"></i></span><span class="num small"><b>${pct(v.w, v.g)}%</b> · ${v.g}판</span></div>`;
   const kpi = (b, label) => `<div class="kpi"><b>${b}</b><span>${label}</span></div>`;
-  const records = [x.dbl && `더블킬 ${x.dbl}`, x.tri && `트리플킬 ${x.tri}`, x.quadra && `쿼드라킬 ${x.quadra}`, x.penta && `펜타킬 ${x.penta}`, x.spree >= 3 && `최다 연속 ${x.spree}킬`, x.steal && `스틸 ${x.steal}`].filter(Boolean);
+  const records = [x.dbl && `더블킬 ${x.dbl}`, x.tri && `트리플킬 ${x.tri}`, x.quadra && `쿼드라킬 ${x.quadra}`, x.penta && `펜타킬 ${x.penta}`, x.spree >= 3 && `최다 연속 ${x.spree}킬`, x.steal && `스틸 ${x.steal}`, x.solo && `솔로킬 ${x.solo}`].filter(Boolean);
 
   const row = ({ m, e, side, win }) => {
     const r = S.R[m.ruleset], kills = m.teams[side].reduce((a, t) => a + (t.k ?? 0), 0), mins = Math.max(1, (m.duration || 0) / 60), open = S.pOpen.has(m.id);
@@ -616,7 +616,7 @@ function viewPlayer(id) {
     <div class="row between"><h2>${POOL_KO[pool]} 내전 요약</h2><div class="chips">${Object.entries(POOL_KO).map(([k, v]) => chip(pool === k, 'pool', k, v)).join('')}</div></div>
     ${x.g ? `<div class="psum">
       <div class="donut" style="--p:${pct(x.w, x.g)}"><span><b class="num">${pct(x.w, x.g)}%</b><small class="num">${x.g}전 ${x.w}승 ${x.g - x.w}패</small></span></div>
-      <div class="kpis num">${kpi(kda(x), 'KDA')}${kpi(x.kg ? `${(x.k / x.kg).toFixed(1)} / ${(x.d / x.kg).toFixed(1)} / ${(x.a / x.kg).toFixed(1)}` : '-', '평균 K / D / A')}${kpi(x.tk ? Math.round(((x.k + x.a) / x.tk) * 100) + '%' : '-', '킬 관여율')}${kpi(x.dg ? (x.dmg / x.dg / 1000).toFixed(1) + 'k' : '-', '평균 딜량')}${kpi(x.dur ? (x.cs / (x.dur / 60)).toFixed(1) : '-', '분당 CS')}${kpi(x.form.slice(-5).map((w) => (w ? '승' : '패')).join(' ') || '-', '최근 5판')}</div>
+      <div class="kpis num">${kpi(kda(x), 'KDA')}${kpi(x.kg ? `${(x.k / x.kg).toFixed(1)} / ${(x.d / x.kg).toFixed(1)} / ${(x.a / x.kg).toFixed(1)}` : '-', '평균 K / D / A')}${kpi(x.tk ? Math.round(((x.k + x.a) / x.tk) * 100) + '%' : '-', '킬 관여율')}${kpi(x.nsDur ? Math.round(x.nsDmg / (x.nsDur / 60)).toLocaleString() : x.dur ? Math.round(x.dmg / (x.dur / 60)).toLocaleString() : '-', x.nsDur || !x.dur ? 'DPM (서폿 판 제외)' : 'DPM')}${kpi(x.dur ? (x.cs / (x.dur / 60)).toFixed(1) : '-', '분당 CS')}${kpi(x.form.slice(-5).map((w) => (w ? '승' : '패')).join(' ') || '-', '최근 5판')}</div>
     </div>
     ${records.length ? `<p class="row small" style="margin-top:12px;gap:6px"><span class="muted">기록</span>${records.map((t) => badge(t)).join('')}</p>` : ''}
     <div class="pcols">

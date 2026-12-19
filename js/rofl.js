@@ -60,6 +60,7 @@ export async function readRofl(file, name = file.name ?? '') {
     wards: first(s, 'WARD_PLACED'), wkill: first(s, 'WARD_KILLED'), cwards: first(s, 'VISION_WARDS_BOUGHT_IN_GAME', 'WARD_PLACED_DETECTOR'),
     tdmg: first(s, 'TOTAL_DAMAGE_DEALT_TO_TURRETS', 'TOTAL_DAMAGE_DEALT_TO_BUILDINGS'), towers: first(s, 'TURRET_TAKEDOWNS', 'TURRETS_KILLED'),
     steal: first(s, 'OBJECTIVES_STOLEN'),
+    solo: first(s, 'SOLO_KILLS', 'NUM_SOLO_KILLS', 'SOLOKILLS', 'Missions_SoloKills', 'MISSIONS_SOLOKILLS'), // 이름은 실제 파일로 확인 못 함
     pings: pings(s),
   }));
   // 포지션은 양 팀 모두 다섯 자리가 겹치지 않게 채워졌을 때만 믿어요 (칼바람에는 포지션이 없어요)

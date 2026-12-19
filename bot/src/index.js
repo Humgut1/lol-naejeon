@@ -344,7 +344,7 @@ function cleanReplay(m, R) {
     return Object.fromEntries(Object.entries(o).filter(([k]) => /^[a-z_]{2,24}$/.test(k)).slice(0, 24).map(([k, v]) => [k, num(v, 9999)]).filter(([, v]) => v)); };
   const extra = (p) => Object.fromEntries(Object.entries({ lv: opt(p.lv, 30), items: ids(p.items, 7), runes: ids(p.runes, 3), spells: ids(p.spells, 2),
     dbl: opt(p.dbl, 200), tri: opt(p.tri, 200), quad: opt(p.quad, 200), penta: opt(p.penta, 200), spree: opt(p.spree, 200),
-    wards: opt(p.wards, 2000), wkill: opt(p.wkill, 2000), cwards: opt(p.cwards, 2000), tdmg: opt(p.tdmg, 5e6), towers: opt(p.towers, 50), steal: opt(p.steal, 50),
+    wards: opt(p.wards, 2000), wkill: opt(p.wkill, 2000), cwards: opt(p.cwards, 2000), tdmg: opt(p.tdmg, 5e6), towers: opt(p.towers, 50), steal: opt(p.steal, 50), solo: opt(p.solo, 200),
     pings: pings(p.pings) }).filter(([, v]) => v !== undefined));
   const players = m.players.map((p) => ({
     side: p.side === 'blue' || p.side === 'red' ? p.side : bad('팀 정보가 없어요'), win: p.win === true,
