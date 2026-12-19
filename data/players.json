@@ -12,7 +12,8 @@
       "리 신",
       "야스오"
     ],
-    "division": "I"
+    "division": "I",
+    "rpuuid": "30b36bd1-3b27-5dca-9619-d42412fd30d5"
   },
   {
     "id": "p16",
@@ -282,7 +283,8 @@
       "니달리",
       "그레이브즈"
     ],
-    "division": "I"
+    "division": "I",
+    "rpuuid": "d359c55d-a088-532c-a6d8-036aa8043fd9"
   },
   {
     "id": "p36",
@@ -366,5 +368,12 @@
       "리 신"
     ],
     "division": "III"
+  },
+  {
+    "id": "p42",
+    "name": "영하이",
+    "riotId": "영하이#282",
+    "guest": true,
+    "rpuuid": "4b0eb67b-0964-5f17-93f1-23502cdb67cc"
   }
 ]
