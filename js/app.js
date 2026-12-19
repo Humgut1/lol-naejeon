@@ -193,14 +193,14 @@ function uploadCard() {
   const u = S.up;
   const pick = `<label class="${btn('sm')}" style="cursor:pointer"><input type="file" id="rofl" accept=".rofl" multiple hidden>${u ? '다른 파일' : '파일 고르기'}</label>`;
   const need = ticketOk() ? '' : `<p class="small" style="margin-top:8px">${badge(S.ticket ? '링크 만료' : '올리기 링크 필요', 'carrot')} 디스코드에서 <code>/리플레이</code> 를 치고, 봇이 주는 버튼으로 이 페이지를 열어주세요.</p>`;
-  if (!u) return `<section class="card"><div class="row between"><div><h2>🎬 리플레이 올리기</h2><p class="small muted">.rofl 파일에서 결과표만 읽어요. 파일 자체는 어디에도 올라가지 않아요. 여러 개를 한 번에 골라도 돼요.</p></div>${pick}</div>${need}</section>`;
+  if (!u) return `<section class="card"><div class="row between"><div><h2>🎬 리플레이 올리기</h2><p class="small muted">.rofl 파일에서 결과표만 읽어서 보관해요 (나중에 새 통계를 만들 때 써요). 파일 자체는 어디에도 올라가지 않아요. 여러 개를 한 번에 골라도 돼요.</p></div>${pick}</div>${need}</section>`;
   const m = upMatch(), unknown = [...m.teams.blue, ...m.teams.red].filter((e) => e.unknown);
   return `<section class="card"><div class="row between"><h2>🎬 이 경기를 등록할까요?${S.queue.length ? ` <span class="small muted">뒤에 ${S.queue.length}판 더 있어요</span>` : ''}</h2>${pick}</div>
     <p class="small muted" style="margin:4px 0 10px">${esc(u.name)}</p>
     ${matchCard(m, true)}
     ${unknown.length ? `<p class="small muted" style="margin-top:8px">${badge('미등록', 'carrot')} ${unknown.length}명은 롤 닉네임으로 임시 기록돼요. 나중에 <code>/등록</code> 에 같은 롤닉네임을 넣으면 기록이 이어져요.</p>` : ''}
     <details class="small muted" style="margin-top:8px"><summary>이 파일에 들어 있는 항목 ${u.sum.keys?.length ?? 0}개 보기</summary><p style="margin-top:6px;word-break:break-all">${esc((u.sum.keys ?? []).join(', '))}</p></details>
-    ${u.again ? `<p class="small" style="margin-top:12px">${badge('다시 올리기', 'blue')} 이미 등록된 경기예요. 날짜 · 룰 · 선수는 그대로 두고 아이템 · 레벨 · 핑 같은 새 항목만 채워요.</p>${need}` : `    <div class="chips" style="margin-top:12px">${S.rulesets.filter((r) => r.method !== 'captain').map((r) => chip(r.id === u.rule, 'uprule', r.id, `${r.emoji} ${esc(r.name)}`)).join('')}</div>
+    ${u.again ? `<p class="small" style="margin-top:12px">${badge('다시 올리기', 'blue')} 이미 등록된 경기예요. 날짜 · 룰 · 선수는 그대로 두고 새 항목을 채우고 결과표 원본을 보관해요.</p>${need}` : `    <div class="chips" style="margin-top:12px">${S.rulesets.filter((r) => r.method !== 'captain').map((r) => chip(r.id === u.rule, 'uprule', r.id, `${r.emoji} ${esc(r.name)}`)).join('')}</div>
     ${need}
     <h3 style="font-size:15px;margin-top:16px">📅 언제 한 경기인가요?</h3>
     <p class="small muted" style="margin-top:2px">리플레이 파일에는 경기 날짜가 없어요. 날짜를 골라야 등록할 수 있어요.</p>
@@ -224,7 +224,7 @@ const dayOf = (iso) => localInput(iso).slice(0, 10);
 const dayAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return dayOf(d.toISOString()); };
 const noon = (day) => new Date(day + 'T12:00').toISOString();
 async function pickReplay(files) {
-  const ups = [], errors = [];
+  const ups = [], errors = []; let kept;
   for (const file of files) {
     try {
       const sum = await readRofl(file, file.name);
@@ -232,7 +232,9 @@ async function pickReplay(files) {
       if (!sum.gameId) throw new Error('파일 이름에서 경기 번호를 찾지 못했어요 (KR-숫자.rofl 이름 그대로 올려주세요)');
       // 이미 올린 경기라도 새 항목(아이템 · 레벨 · 핑 등)이 비어 있으면 다시 올려서 채울 수 있어요
       const old = S.matches.find((m) => m.id === 'r' + sum.gameId || m.replayId === sum.gameId);
-      if (old && (old.teams.blue[0]?.lv != null || sum.players[0].lv == null)) throw new Error('이미 등록된 경기예요');
+      // 결과표 원본이 아직 보관되지 않은 경기는 다시 올려서 보관할 수 있어요 (kept = 보관된 경기 번호, 못 받았으면 null)
+      if (old && kept === undefined) kept = await fetch(BOT + '/replay/keys?list=1').then((r) => (r.ok ? r.json() : null)).then((j) => j?.gids ?? null).catch(() => null);
+      if (old && (kept ? kept.includes(sum.gameId) : old.teams.blue[0]?.lv != null || sum.players[0].lv == null)) throw new Error('이미 등록된 경기예요');
       if (old) { ups.push({ sum, name: file.name, again: true, asked: true, date: old.date, rule: old.ruleset }); continue; }
       ups.push({ sum, name: file.name, date: new Date(file.lastModified || Date.now()).toISOString(), rule: sum.players.every((p) => p.pos) ? 'standard' : (S.R.aram ? 'aram' : 'standard') });
     } catch (e) { errors.push(files.length > 1 ? `${file.name}: ${e.message}` : e.message); }
@@ -252,7 +254,7 @@ async function sendReplay(all = false) {
   try {
     const players = u.sum.players.map(({ champId, ...p }) => ({ ...p, champion: champName(champId) }));
     const r = await fetch(BOT + '/replay', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ticket: S.ticket, match: { gameId: u.sum.gameId, again: !!u.again, date: u.date, duration: u.sum.duration, ruleset: u.rule, players } }) });
+      body: JSON.stringify({ ticket: S.ticket, match: { gameId: u.sum.gameId, again: !!u.again, date: u.date, duration: u.sum.duration, ruleset: u.rule, players }, raw: u.sum.raw }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error ?? `등록 실패 (${r.status})`);
     // 사이트 데이터는 1~2분 뒤에 갱신되니, 지금 화면에는 바로 넣어서 보여줘요.

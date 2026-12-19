@@ -11,6 +11,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS ledger_ref ON ledger (ref)',
   'CREATE TABLE IF NOT EXISTS ticks (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, ts INTEGER NOT NULL, price INTEGER NOT NULL, info TEXT)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
+  'CREATE TABLE IF NOT EXISTS raws (gid TEXT PRIMARY KEY, ts INTEGER NOT NULL, json TEXT NOT NULL)',
   // 지각비: 제보 한 건 = 한 줄. status: pending(확인 중) · ok(확정) · waived(봐줌, 0원) · rejected(거절). paid: 냈으면 낸 시각
   `CREATE TABLE IF NOT EXISTS late (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, by TEXT NOT NULL, pid TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT, title TEXT, day TEXT NOT NULL,
      mode TEXT NOT NULL, min INTEGER NOT NULL, fee INTEGER NOT NULL, memo TEXT, status TEXT NOT NULL DEFAULT 'pending', paid INTEGER, judge TEXT, img INTEGER NOT NULL DEFAULT 0)`,
@@ -112,6 +113,11 @@ export class Bank {
       bases: Object.fromEntries(Object.keys(prices).map((t) => [t, { ...(this.kv('base:' + t) ?? {}), now: this.kv('score:' + t) }])),
     };
   }
+
+  /* ---------- 리플레이 결과표 원본 (모든 항목. 나중에 새 통계를 뽑을 때 써요) ---------- */
+  op_rawPut({ gid, json }) { this.run('INSERT INTO raws (gid, ts, json) VALUES (?, ?, ?) ON CONFLICT(gid) DO UPDATE SET ts = excluded.ts, json = excluded.json', gid, Date.now(), json); }
+  op_rawGet({ gid }) { const r = gid ? this.all('SELECT gid, ts, json FROM raws WHERE gid = ?', gid)[0] : this.all('SELECT gid, ts, json FROM raws ORDER BY ts DESC LIMIT 1')[0]; return { raw: r ?? null }; }
+  op_rawList() { return { gids: this.all('SELECT gid FROM raws ORDER BY gid').map((r) => r.gid) }; }
 
   /* ---------- 종목토론방 ---------- */
   op_posts({ ticker }) { return { posts: this.all('SELECT id, pid, ts, text FROM posts WHERE ticker = ? AND del = 0 ORDER BY id DESC LIMIT 100', ticker) }; }

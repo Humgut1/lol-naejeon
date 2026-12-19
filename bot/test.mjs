@@ -171,7 +171,16 @@ env.RESULT_WEBHOOK = 'https://discord.com/api/webhooks/1/x';
 assert.equal((await post({ ticket, match: { ...replayM, players: replayPlayers.slice(1) } })).status, 400);
 assert.equal((await post({ ticket, match: { ...replayM, players: replayPlayers.map((p) => ({ ...p, win: true })) } })).status, 400);
 const nBefore = JSON.parse(files.matches.text).length;
-let upRes = await post({ ticket, match: replayM });
+const rawRows = replayPlayers.map((p, n) => ({ NAME: 'n' + n, PUUID: 'secret' + n, RIOT_ID_GAME_NAME: 'g' + n, CHAMPIONS_KILLED: String(n), SOLO_THING: n }));
+let upRes = await post({ ticket, match: replayM, raw: rawRows });
+{ // 결과표 원본 보관: 목록과 항목 보기 (닉네임 · 계정 ID는 안 보여요)
+  const get = async (q) => { const r = await worker.fetch(new Request('https://bot.test/replay/keys' + q), env, ctx); return { status: r.status, ...(await r.json()) }; };
+  assert.deepEqual((await get('?list=1')).gids, [replayM.gameId]);
+  const k = await get('?gid=' + replayM.gameId);
+  assert.deepEqual(Object.keys(k.keys), ['CHAMPIONS_KILLED', 'SOLO_THING']); assert.equal(k.keys.SOLO_THING[3], 3); assert.equal(k.players, replayPlayers.length);
+  assert.equal((await get('')).gid, replayM.gameId); assert.equal((await get('?gid=999999')).status, 404);
+  assert.ok(!JSON.stringify(k).includes('secret'));
+}
 assert.equal(upRes.status, 200, upRes.error); assert.equal(upRes.cors, 'http://localhost:4173'); assert.deepEqual(upRes.added, ['처음 온 사람']);
 await Promise.all(pending.splice(0));
 console.log(patches.at(-1).content);

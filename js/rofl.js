@@ -66,5 +66,5 @@ export async function readRofl(file, name = file.name ?? '') {
   // 포지션은 양 팀 모두 다섯 자리가 겹치지 않게 채워졌을 때만 믿어요 (칼바람에는 포지션이 없어요)
   const okPos = ['blue', 'red'].every((side) => { const t = players.filter((p) => p.side === side); return t.length === 5 && new Set(t.map((p) => p.pos)).size === 5 && t.every((p) => p.pos); });
   if (!okPos) for (const p of players) p.pos = null;
-  return { gameId: (name.match(/(\d{6,12})/) ?? [])[1] ?? null, duration: Math.round((+meta.gameLength || 0) / 1000), players, keys: Object.keys(stats[0]).sort() };
+  return { gameId: (name.match(/(\d{6,12})/) ?? [])[1] ?? null, duration: Math.round((+meta.gameLength || 0) / 1000), players, keys: Object.keys(stats[0]).sort(), raw: stats }; // raw = 결과표 원본 (모든 항목). 봇이 그대로 보관해요
 }

@@ -423,6 +423,27 @@ async function saveReplay(env, input, by) {
   return { match, merged: !!old, added, players: [...teams.blue, ...teams.red].map((e) => players.find((p) => p.id === e.player)), rule: R[match.ruleset] };
 }
 
+// 결과표 원본 보관: 선수 10명 이하, 글자 수 제한 안에서 그대로 넣어요. 실패해도 경기 등록은 그대로 돼요.
+const RAW_MAX = 900000;
+async function keepRaw(env, gid, raw) {
+  if (!hasBank(env) || !Array.isArray(raw) || !raw.length || raw.length > 10 || raw.some((o) => !o || typeof o !== 'object' || Array.isArray(o))) return false;
+  const json = JSON.stringify(raw);
+  if (json.length > RAW_MAX) return false;
+  return bank(env, 'rawPut', { gid: String(gid), json }).then(() => true).catch(() => false);
+}
+// 보관된 원본 보기 (누구나): ?list=1 = 보관된 경기 번호, 그 밖 = 항목 이름과 선수별 값 (닉네임 · 계정 ID 같은 항목은 빼요)
+const RAW_HIDE = /NAME|PUUID|RIOT_ID|SUMMONER_ID|ACCOUNT|^ID$/i;
+async function rawKeys(request, env) {
+  const u = new URL(request.url), head = { 'content-type': 'application/json', 'access-control-allow-origin': '*' };
+  if (!hasBank(env)) return new Response('{"gids":[]}', { headers: head });
+  if (u.searchParams.get('list')) return new Response(JSON.stringify(await bank(env, 'rawList')), { headers: head });
+  const gid = u.searchParams.get('gid'), { raw } = await bank(env, 'rawGet', { gid: gid && /^\d{6,12}$/.test(gid) ? gid : null });
+  if (!raw) return new Response(JSON.stringify({ error: '보관된 결과표가 없어요' }), { status: 404, headers: head });
+  const rows = JSON.parse(raw.json), keys = {};
+  for (const k of [...new Set(rows.flatMap((o) => Object.keys(o)))].sort()) if (!RAW_HIDE.test(k)) keys[k] = rows.map((o) => o[k] ?? null);
+  return new Response(JSON.stringify({ gid: raw.gid, ts: raw.ts, players: rows.length, keys }), { headers: head });
+}
+
 async function handleReplay(request, env, ctx) {
   const site = new URL(env.SITE_URL).origin, from = request.headers.get('origin') ?? '';
   const cors = { 'access-control-allow-origin': from === site || /^http:\/\/localhost(:\d+)?$/.test(from) ? from : site, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS', vary: 'origin' };
@@ -435,6 +456,7 @@ async function handleReplay(request, env, ctx) {
   if (!ticket) return reply(401, { error: '올리기 링크가 필요해요. 디스코드에서 /리플레이 를 쳐주세요.' });
   try {
     const res = await saveReplay(env, body.match, ticket.uid);
+    await keepRaw(env, body.match.gameId, body.raw);
     if (env.RESULT_WEBHOOK && !res.refreshed) ctx.waitUntil(fetch(env.RESULT_WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ content: resultCard(env, res.rule, res.match, Object.fromEntries(res.players.map((p) => [p.id, p]))), allowed_mentions: { parse: [] } }) }).catch(() => {}));
     return reply(200, { ok: true, merged: res.merged, refreshed: !!res.refreshed, match: res.match, players: res.players, added: res.added.map((p) => p.name) });
@@ -507,6 +529,7 @@ export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(onCron(env, { read, loadAll })); },
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
+    if (path === '/replay/keys' && request.method === 'GET') return rawKeys(request, env);
     if (path === '/replay') return handleReplay(request, env, ctx);
     if (path.startsWith('/gspi/') || path.startsWith('/auth/')) return handleGspi(request, env, { read, loadAll });
     if (path.startsWith('/late/')) return handleLate(request, env, { read });
