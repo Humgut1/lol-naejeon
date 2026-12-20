@@ -39,26 +39,27 @@ export async function syncEarn(env, matches, R, { mids = null, all = false, play
 
 /* ---------- 가격: 솔랭 점수 ---------- */
 export async function refreshPrices(env) {
-  const errors = {};
+  const errors = {}, seen = {};
   const { lev } = hasBank(env) ? await getConfig(env) : { lev: 1 };
   if (!env.RIOT_API_KEY) errors.all = 'RIOT_API_KEY 가 없어요';
   else for (const t of TICKERS) {
     try {
+      const key = t.of ?? t.id; // 인버스는 원래 종목과 같은 계정을 봐요
       const get = async (url) => {
         const r = await fetch(url, { headers: { 'X-Riot-Token': env.RIOT_API_KEY } });
         if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'Riot 키가 만료됐거나 권한이 없어요' : r.status === 404 ? '계정을 찾지 못했어요' : `Riot API 응답 ${r.status}`);
         return r.json();
       };
-      let puuid = (await bank(env, 'kvGet', { k: 'puuid:' + t.id })).v;
+      let puuid = (await bank(env, 'kvGet', { k: 'puuid:' + key })).v;
       if (!puuid) {
         const [name, tag] = t.riotId.split('#');
         puuid = (await get(`https://asia.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`)).puuid;
-        await bank(env, 'kvSet', { k: 'puuid:' + t.id, v: puuid });
+        await bank(env, 'kvSet', { k: 'puuid:' + key, v: puuid });
       }
-      const e = (await get(`https://kr.api.riotgames.com/lol/league/v4/entries/by-puuid/${puuid}`)).find((q) => q.queueType === 'RANKED_SOLO_5x5');
+      const e = (seen[puuid] ??= await get(`https://kr.api.riotgames.com/lol/league/v4/entries/by-puuid/${puuid}`)).find((q) => q.queueType === 'RANKED_SOLO_5x5');
       if (!e) throw new Error('이번 시즌 솔랭 기록이 없어요');
       const rank = { tier: e.tier, rank: e.rank, lp: e.leaguePoints };
-      await bank(env, 'quote', { ticker: t.id, score: rankPrice(rank), lev, info: `${rankLabel(rank)} · ${e.wins}승 ${e.losses}패` });
+      await bank(env, 'quote', { ticker: t.id, score: rankPrice(rank), lev, dir: t.inv ? -1 : 1, info: `${rankLabel(rank)} · ${e.wins}승 ${e.losses}패` });
     } catch (err) { errors[t.id] = err.message; }
   }
   const status = { ts: Date.now(), ok: !Object.keys(errors).length, errors };

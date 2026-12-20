@@ -239,10 +239,12 @@ export function balance(players, rule, st, lr = null) {
 export const laneRater = (mmr, cfg) => (p, pos) => mmr.lane[pos]?.[p.id]?.r ?? mmrSeed(p, pos, cfg);
 
 /* ---------- 건스피 · BP (BOOMSPERS POINT) ---------- */
-// 종목: 솔랭 점수가 곧 가격이에요.
+// 종목: 솔랭 점수가 곧 가격이에요. inv = 인버스 (점수가 내려가면 가격이 올라요), of = 같은 계정을 보는 원래 종목.
 export const TICKERS = [
   { id: 'GSPA', name: '건스피 A', riotId: '건생마#KR1' },
   { id: 'GSPC', name: '건스피 C', riotId: '외쳐킹건호#KR1' },
+  { id: 'GSPAI', name: '건스피 A 인버스', riotId: '건생마#KR1', inv: true, of: 'GSPA' },
+  { id: 'GSPCI', name: '건스피 C 인버스', riotId: '외쳐킹건호#KR1', inv: true, of: 'GSPC' },
 ];
 const RANK_TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND'];
 export const RANK_KO = { IRON: '아이언', BRONZE: '브론즈', SILVER: '실버', GOLD: '골드', PLATINUM: '플래티넘', EMERALD: '에메랄드', DIAMOND: '다이아', MASTER: '마스터', GRANDMASTER: '그랜드마스터', CHALLENGER: '챌린저' };

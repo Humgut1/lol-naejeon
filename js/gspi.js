@@ -92,6 +92,7 @@ function dashboard() {
 function liq(id) {
   const b = G.state?.bases?.[id], lev = bpConfig(G.state?.config).lev;
   if (!b || b.score == null || b.now == null) return null;
+  if (tk(id)?.inv) { const at = Math.floor(b.score + b.price / lev); return { lev, at, left: at - b.now, now: b.now, inv: true }; } // 인버스는 점수가 오르면 청산
   const at = Math.ceil(b.score - b.price / lev);
   return { lev, at, left: b.now - at, now: b.now };
 }
@@ -128,7 +129,7 @@ function hover(ev) {
 }
 
 /* ---------- 화면: 건스피 ---------- */
-const logo = (t) => `<span class="glogo ${t.id}">${t.id.slice(-1)}</span>`;
+const logo = (t) => `<span class="glogo ${t.of ?? t.id}${t.inv ? ' inv' : ''}">${(t.of ?? t.id).slice(-1)}</span>`;
 const loginBtn = () => (G.state?.login === false ? '<span class="small muted">디스코드 로그인은 준비 중이에요</span>' : `<a class="${C.btn('primary')}" href="${C.BOT}/auth/login">디스코드로 로그인</a>`);
 
 function myCard() {
@@ -184,7 +185,7 @@ function viewTicker(id) {
     <p>${p ? `${chg(c)} <span class="small muted">${RANGES[G.range][0]} 동안</span>` : ''}</p>
     ${p ? `<p class="small muted" style="margin-top:4px">${C.esc(p.info)}</p>` : ''}
     ${chart(id)}
-    ${liq(id) ? `<p class="gliq small num">레버리지 <b>${liq(id).lev}배</b> · 솔랭 점수가 <b>${n(Math.max(0, liq(id).left))}점</b> 더 떨어지면 청산 (지금 ${n(liq(id).now)}점 → ${n(liq(id).at)}점)</p>` : ''}
+    ${liq(id) ? `<p class="gliq small num">${liq(id).inv ? '인버스 · ' : ''}레버리지 <b>${liq(id).lev}배</b> · 솔랭 점수가 <b>${n(Math.max(0, liq(id).left))}점</b> 더 ${liq(id).inv ? '오르면' : '떨어지면'} 청산 (지금 ${n(liq(id).now)}점 → ${n(liq(id).at)}점)</p>` : ''}
     <div class="chips gr">${Object.entries(RANGES).map(([k, [label]]) => C.chip(G.range === k, 'grange', k, label)).join('')}</div>
     ${G.me?.pid ? `<div class="gbtns"><button class="gbuy" data-act="gbuy" data-id="${id}" ${p?.price ? '' : 'disabled'}>사기</button><button class="gsell" data-act="gsell" data-id="${id}" ${h ? '' : 'disabled'}>팔기</button></div>
       <p class="small muted" style="margin-top:8px">쓸 수 있는 BP <b class="num">${n(G.me.bal)}</b>${isOpen() ? '' : ` · ${openText()} 개장`}</p>` : `<div class="ghero" style="margin-top:14px"><span class="small muted">거래하려면 로그인해 주세요</span>${G.me ? '' : loginBtn()}</div>`}

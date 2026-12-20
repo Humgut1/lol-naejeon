@@ -434,6 +434,14 @@ assert.match(r.data.content, /🥇/);
   assert.ok(after.ledger.some((x) => x.kind === 'liq' && x.ticker === 'GSPC' && x.amount === 0));
   assert.ok(pub.ticks.some(([id, , p]) => id === 'GSPC' && p === 0));
   assert.ok(pub.prices.GSPA.price > 0, '기준 가격이 높은 종목은 아직 살아 있어요');
+  // 인버스: 2645점에 2645 BP 로 상장 → 2665점(5배) 2545 → 10배로 바꾼 뒤 2675점 2445 → 2380점이면 2545 + 10 × 285
+  assert.equal(pub.prices.GSPAI.price, 2545 + 10 * 285); assert.equal(pub.prices.GSPCI.price, 2545 + 10 * 285);
+  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPAI', side: 'buy', qty: 1 } }); assert.ok(t.holdings.GSPAI.sh > 0);
+  // 인버스는 점수가 오르면 청산: 기준 2665점 · 2545 BP · 10배 → 255점 오르면 0. 마스터 200LP(3000점)면 청산
+  rankNow.tier = 'MASTER'; rankNow.leaguePoints = 200; pub = await cron();
+  assert.equal(pub.prices.GSPAI.price, 3000); assert.match(pub.prices.GSPAI.info, /청산 후 다시 상장/);
+  assert.equal((await J('/gspi/me', { token: tok })).holdings.GSPAI, undefined);
+  assert.ok(pub.prices.GSPA.price > 0 && pub.prices.GSPC.price === 2380 + 10 * 620);
   globalThis.fetch = prevFetch;
 
   // /관리자 명령은 관리자에게만 링크를 줘요

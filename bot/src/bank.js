@@ -53,12 +53,12 @@ export class Bank {
 
   // 레버리지 가격: 기준점(base)에서 솔랭 점수가 움직인 만큼을 lev 배로 키워요. 가격 = base.price + lev × (점수 − base.score)
   // 가격이 0 이하가 되면 청산: 모두의 주식이 사라지고, 그 점수를 새 기준점(가격 = 점수)으로 다시 상장해요.
-  op_quote({ ticker, score, lev = 1, info = '', ts = Date.now() }) {
+  op_quote({ ticker, score, lev = 1, dir = 1, info = '', ts = Date.now() }) { // dir −1 = 인버스 (점수가 오르면 가격이 내려가요)
     score = int(score);
     let base = this.kv('base:' + ticker);
     if (!base) { base = { score, price: this.last(ticker)?.price || score }; this.op_kvSet({ k: 'base:' + ticker, v: base }); }
     this.op_kvSet({ k: 'score:' + ticker, v: score });
-    const price = Math.round(base.price + lev * (score - base.score));
+    const price = Math.round(base.price + (dir < 0 ? -1 : 1) * lev * (score - base.score));
     if (price > 0) return { price, ...this.op_tick({ ticker, price, info, ts }) };
     const holders = this.all('SELECT pid, SUM(shares) AS s FROM ledger WHERE ticker = ? GROUP BY pid HAVING s > 0', ticker);
     for (const h of holders) this.run('INSERT INTO ledger (pid, ts, kind, amount, ticker, shares, price, memo) VALUES (?, ?, ?, 0, ?, ?, 0, ?)', h.pid, ts, 'liq', ticker, -h.s, '청산');
