@@ -346,7 +346,7 @@ function cleanReplay(m, R) {
   const extra = (p) => Object.fromEntries(Object.entries({ lv: opt(p.lv, 30), items: ids(p.items, 7), runes: ids(p.runes, 3), spells: ids(p.spells, 2),
     dbl: opt(p.dbl, 200), tri: opt(p.tri, 200), quad: opt(p.quad, 200), penta: opt(p.penta, 200), spree: opt(p.spree, 200),
     wards: opt(p.wards, 2000), wkill: opt(p.wkill, 2000), cwards: opt(p.cwards, 2000), tdmg: opt(p.tdmg, 5e6), towers: opt(p.towers, 50), steal: opt(p.steal, 50),
-    dead: opt(p.dead, 1e5), plate: opt(p.plate, 1e5), early: opt(p.early, 300), augs: Array.isArray(p.augs) && p.augs.some((v) => +v) ? ids(p.augs, 6) : undefined,
+    dead: opt(p.dead, 1e5), plate: opt(p.plate, 1e5), early: opt(p.early, 300), jm: opt(p.jm, 2000), epic: opt(p.epic, 100), augs: Array.isArray(p.augs) && p.augs.some((v) => +v) ? ids(p.augs, 6) : undefined,
     pings: pings(p.pings) }).filter(([, v]) => v !== undefined));
   const players = m.players.map((p) => ({
     side: p.side === 'blue' || p.side === 'red' ? p.side : bad('팀 정보가 없어요'), win: p.win === true,

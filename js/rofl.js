@@ -58,6 +58,7 @@ export function statPlayers(stats) {
     tdmg: first(s, 'TOTAL_DAMAGE_DEALT_TO_TURRETS', 'TOTAL_DAMAGE_DEALT_TO_BUILDINGS'), towers: first(s, 'TURRET_TAKEDOWNS', 'TURRETS_KILLED'),
     steal: first(s, 'OBJECTIVES_STOLEN'),
     dead: first(s, 'TOTAL_TIME_SPENT_DEAD'), plate: first(s, 'Missions_GoldFromTurretPlatesTaken'), early: first(s, 'Missions_TakedownsBefore15Min'),
+    jm: first(s, 'NEUTRAL_MINIONS_KILLED'), epic: first(s, 'Missions_TakedownEpicMonsters'), // 정글 몬스터 처치 · 큰 몬스터(드래곤 · 바론 · 전령 · 유충) 관여
     augs: list(...[1, 2, 3, 4, 5, 6].map((i) => first(s, 'PLAYER_AUGMENT_' + i))), // 증바람 증강 (협곡은 전부 0)
     pings: pings(s),
   }));

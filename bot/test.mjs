@@ -176,7 +176,7 @@ let upRes = await post({ ticket, match: replayM, raw: rawRows });
 { // 보관한 원본에서 새 항목 다시 채우기: 수치만 바뀌고 날짜 · 선수는 그대로
   const { refill } = await import('./src/index.js');
   const full = replayPlayers.map((p) => ({ TEAM: p.side === 'blue' ? '100' : '200', WIN: p.win ? 'Win' : 'Fail', RIOT_ID_GAME_NAME: p.riotId.split('#')[0], RIOT_ID_TAG_LINE: p.riotId.split('#')[1] ?? '', PUUID: p.puuid,
-    CHAMPIONS_KILLED: p.k, NUM_DEATHS: p.d, ASSISTS: p.a, TOTAL_DAMAGE_DEALT_TO_CHAMPIONS: p.dmg, TOTAL_TIME_SPENT_DEAD: '123', Missions_GoldFromTurretPlatesTaken: '450', Missions_TakedownsBefore15Min: '3', PLAYER_AUGMENT_1: '0' }));
+    CHAMPIONS_KILLED: p.k, NUM_DEATHS: p.d, ASSISTS: p.a, TOTAL_DAMAGE_DEALT_TO_CHAMPIONS: p.dmg, TOTAL_TIME_SPENT_DEAD: '123', Missions_GoldFromTurretPlatesTaken: '450', Missions_TakedownsBefore15Min: '3', NEUTRAL_MINIONS_KILLED: '7', Missions_TakedownEpicMonsters: '2', PLAYER_AUGMENT_1: '0' }));
   await bankOp('rawPut', { gid: replayM.gameId, json: JSON.stringify(full) });
   const keepText = files.matches.text;
   const beforeM = JSON.parse(files.matches.text).find((m) => m.id === 'r' + replayM.gameId);
