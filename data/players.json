@@ -112,10 +112,18 @@
   },
   {
     "id": "p22",
-    "name": "night퓨리",
+    "name": "박성진",
     "riotId": "night퓨리#1104",
-    "guest": true,
-    "rpuuid": "36b4c7ad-0581-53be-b71f-6c1f0e8654e7"
+    "rpuuid": "36b4c7ad-0581-53be-b71f-6c1f0e8654e7",
+    "discordId": "1054680552357244949",
+    "tier": "플래티넘",
+    "main": "SUP",
+    "sub": "TOP",
+    "champs": [
+      "블리츠크랭크",
+      "쓰레쉬",
+      "노틸러스"
+    ]
   },
   {
     "id": "p23",
