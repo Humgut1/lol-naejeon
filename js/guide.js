@@ -1,7 +1,7 @@
 // 사용 설명서 화면 (#/guide). 포인트 숫자와 건스피 가격은 지금 실제 값을 보여줘요.
 import { TICKERS, BP_KO, bpConfig, mmrConfig, LANE_W, CAMP_W } from './core.js';
 
-const SECTIONS = [['start', '🚀 시작하기'], ['play', '⚔️ 내전 하기'], ['replay', '🎬 리플레이'], ['stats', '📒 전적 · 통계'], ['bp', '💰 BP'], ['gspi', '📈 건스피'], ['late', '💸 지각비']];
+const SECTIONS = [['start', '🚀 시작하기'], ['play', '⚔️ 내전 하기'], ['replay', '🎬 리플레이'], ['stats', '📒 전적 · 통계'], ['bp', '💰 BP'], ['gspi', '📈 붐스닥'], ['late', '💸 지각비']];
 const cmd = (name, desc) => `<div class="gd-cmd"><code>${name}</code><span>${desc}</span></div>`;
 const shot = (file, alt) => `<figure class="gd-shot"><img src="img/guide/${file}.png" alt="${alt}" loading="lazy"><figcaption>${alt}</figcaption></figure>`;
 const step = (n, title, body) => `<li><b class="gd-n">${n}</b><div><h3>${title}</h3>${body}</div></li>`;
@@ -13,7 +13,7 @@ export function view(C) {
   const open = cfg.open > Date.now() ? (() => { const d = new Date(cfg.open + 9 * 3600e3); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${d.getUTCHours()}시 개장`; })() : '지금 거래 중';
   return `<section class="card gd-hero">
     <h1>🥕 내전 도우미 사용 설명서</h1>
-    <p>팀 짜기부터 전적 · 통계, 그리고 BP로 하는 모의 투자 <b>건스피</b>까지. 처음이면 위에서부터 차례로 따라 하면 돼요.</p>
+    <p>팀 짜기부터 전적 · 통계, 그리고 BP로 하는 모의 투자 <b>붐스닥</b>까지. 처음이면 위에서부터 차례로 따라 하면 돼요.</p>
     <div class="chips">${SECTIONS.map(([id, label]) => `<button class="gd-jump" data-act="gdjump" data-id="${id}">${label}</button>`).join('')}</div>
   </section>
 
@@ -71,12 +71,12 @@ export function view(C) {
     ${shot('dashboard', '포인트 대시보드 — 누가 내전으로 얼마를 벌고 투자로 얼마를 벌었는지')}
   </section>
 
-  <section class="card gd" id="gd-gspi"><h2>📈 6. 건스피 — BP로 하는 모의 투자</h2>
+  <section class="card gd" id="gd-gspi"><h2>📈 6. 붐스닥 — BP로 하는 모의 투자</h2>
     <p class="sub">두 사람의 솔로 랭크가 곧 주가예요. ${open}.</p>
     <div class="glist">${TICKERS.map((t) => { const p = C.state?.prices?.[t.id];
       return `<a class="grow" href="#/gspi/${t.id}"><span class="glogo ${t.of ?? t.id}${t.inv ? ' inv' : ''}${t.img ? ' pic' : ''}"${t.img ? ` style="background-image:url(${t.img})"` : ''}>${t.img ? '' : t.ch ?? (t.of ?? t.id).slice(-1)}</span><span class="gname"><b>${t.name}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) + ' BP' : '-'}</b><small>지금 가격</small></span></a>`; }).join('')}</div>
     <ol class="gd-steps">
-      ${step(1, '로그인', '<p>건스피 탭에서 <b>디스코드로 로그인</b>. 한 번 하면 그 브라우저에서 30일 동안 유지돼요.</p>')}
+      ${step(1, '로그인', '<p>붐스닥 탭에서 <b>디스코드로 로그인</b>. 한 번 하면 그 브라우저에서 30일 동안 유지돼요.</p>')}
       ${step(2, '사고팔기', `<p>종목을 눌러 <b>사기 / 팔기</b>. 최소 ${cfg.minSh}주, 1주 단위로 24시간 언제든 거래해요.</p>`)}
       ${step(3, `가격은 ${cfg.lev}배로 움직여요`, `<p>솔랭 점수가 오르내리면 가격은 그 <b>${cfg.lev}배</b>로 움직여요. 한 판 이기면 +${n(20 * cfg.lev)} BP쯤, 지면 -${n(20 * cfg.lev)} BP쯤. 가격은 1분마다 새로 확인해요.</p>`)}
     </ol>
@@ -85,10 +85,10 @@ export function view(C) {
     <div class="gd-warn"><b>⏰ 게임 중에는 예약</b><span>거래가 멈춘 동안에는 <b>예약 사기 · 예약 팔기</b>를 넣어 둘 수 있어요. 게임이 끝나 가격이 바뀌면 <b>그 새 가격</b>으로 자동으로 체결돼요 (예약할 때 보던 가격이 아니에요). 가격 조건(예: 1주 2,300 BP <b>이하</b>일 때만 · <b>이상</b>일 때만)을 적으면 게임이 끝났을 때 가격이 맞아야 체결되고, 안 맞으면 다음 게임이 끝날 때 다시 봐요. 예약은 <b>넣은 날 밤 12시</b>에 끝나요. 한 종목에 예약은 하나, 체결 전에는 취소할 수 있고, 그때 BP가 모자라면 예약은 실패해요.</span></div>
     <div class="gd-warn"><b>💥 청산 주의</b><span>가격이 0이 되면 그 종목을 가진 모두의 주식이 <b>사라져요</b>. 종목 화면에 "솔랭 점수가 몇 점 더 떨어지면 청산"이 항상 나와요.</span></div>
     <div class="gd-warn good"><b>💬 종목토론방</b><span>종목 화면마다 토론방이 있어요. 읽기는 누구나, 쓰기는 로그인한 등록 선수만(200자). 그 종목을 가진 사람은 이름 옆에 <b>N주 주주</b>가 붙어요. 내 글은 내가 지울 수 있어요.</span></div>
-    <div class="gd-warn good"><b>📈 건스피 큰손</b><span>투자로 가장 많이 번 사람은 개인 전적에 <b>건스피 큰손</b> 칭호가 붙어요. 1등이 바뀌면 칭호도 넘어가요.</span></div>
+    <div class="gd-warn good"><b>📈 붐스닥 큰손</b><span>투자로 가장 많이 번 사람은 개인 전적에 <b>붐스닥 큰손</b> 칭호가 붙어요. 1등이 바뀌면 칭호도 넘어가요.</span></div>
     ${shot('chart', '종목 화면 예시 (그래프는 예시 기록이에요)')}
     <p class="gd-note">BP는 재미로 하는 가상의 포인트이고 실제 돈과는 아무 관계가 없어요.</p>
-    <a class="${C.btn('primary')}" href="#/gspi">건스피 가보기</a>
+    <a class="${C.btn('primary')}" href="#/gspi">붐스닥 가보기</a>
   </section>
 
   <section class="card gd" id="gd-late"><h2>💸 7. 지각비</h2>

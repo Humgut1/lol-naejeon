@@ -319,8 +319,8 @@ async function cmdAdmin(i, env) {
 }
 // /설명서: 사이트의 사용 설명서 페이지로 가는 버튼을 채널에 올려요
 function cmdGuide(i, env) {
-  return json({ type: 4, data: { content: '📖 **내전 도우미 사용 설명서**\n등록부터 내전 · 리플레이 · 전적, 그리고 BP와 건스피까지 그림과 함께 정리해 뒀어요.', allowed_mentions: { parse: [] },
-    components: [row({ type: 2, style: 5, label: '설명서 보기', url: `${env.SITE_URL}#/guide` }, { type: 2, style: 5, label: '건스피', url: `${env.SITE_URL}#/gspi` })] } });
+  return json({ type: 4, data: { content: '📖 **내전 도우미 사용 설명서**\n등록부터 내전 · 리플레이 · 전적, 그리고 BP와 붐스닥까지 그림과 함께 정리해 뒀어요.', allowed_mentions: { parse: [] },
+    components: [row({ type: 2, style: 5, label: '설명서 보기', url: `${env.SITE_URL}#/guide` }, { type: 2, style: 5, label: '붐스닥', url: `${env.SITE_URL}#/gspi` })] } });
 }
 async function cmdReplay(i, env) {
   const url = `${env.SITE_URL}#/matches?t=${await makeTicket(env, actor(i))}`;

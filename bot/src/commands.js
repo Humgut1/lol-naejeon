@@ -18,7 +18,7 @@ export function buildCommands(rulesets) {
       { type: 3, name: '티어', description: '직접 고르면 자동 조회보다 우선해요 (롤닉네임이 없으면 필수)', choices: choices(['아이언', '브론즈', '실버', '골드', '플래티넘', '에메랄드', '다이아', '마스터', '그랜드마스터', '챌린저']) },
       { type: 3, name: '이름', description: '사이트에 보일 이름 (기본: 서버 닉네임)' },
       { type: 6, name: '대상', description: '다른 사람을 대신 등록할 때' }] },
-    { name: '관리자', description: '건스피 · 포인트 관리자 페이지를 열어요 (관리자만)' },
+    { name: '관리자', description: '붐스닥 · 포인트 관리자 페이지를 열어요 (관리자만)' },
     { name: '설명서', description: '내전 도우미 사용 설명서 페이지 링크를 올려요' },
     { name: '랭킹', description: '내전 승수 상위 10명', options: [
       { type: 3, name: '종류', description: '기본: 협곡', choices: choices([['협곡', 'sr'], ['칼바람', 'aram']]) }] },

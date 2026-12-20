@@ -81,7 +81,7 @@ const DASH = { total: '총 자산', pnl: '투자 손익', earn: '내전으로 �
 function dashboard() {
   const rows = assets().filter((a) => C.S.P[a.pid]).sort((a, b) => b[G.sort] - a[G.sort] || b.total - a.total), top = topInvestor();
   return `<section class="card"><div class="row between"><h2>포인트 대시보드</h2><div class="chips">${Object.entries(DASH).map(([k, label]) => C.chip(G.sort === k, 'gsort', k, label + '순')).join('')}</div></div>
-    <p class="sub">누가 내전으로 얼마를 벌고, 건스피 투자로 얼마를 벌거나 잃었는지. 투자 손익 1등은 <b>📈 건스피 큰손</b> 칭호를 받아요.</p>
+    <p class="sub">누가 내전으로 얼마를 벌고, 붐스닥 투자로 얼마를 벌거나 잃었는지. 투자 손익 1등은 <b>📈 붐스닥 큰손</b> 칭호를 받아요.</p>
     ${rows.length ? `<div class="dash"><div class="drow dh"><span>#</span><span>이름</span><span>내전으로 번 BP</span><span>투자 손익</span><span>총 자산</span></div>
       ${rows.map((a, i) => `<div class="drow"><span class="num muted">${i + 1}</span><span class="dn"><button class="pname" data-act="player" data-id="${a.pid}">${C.esc(pname(a.pid))}</button>${a.pid === top ? '<span class="tag bp">📈 큰손</span>' : ''}${a.n ? `<small class="num">거래 ${a.n}번${a.stock ? ` · 주식 ${n(a.stock)}` : ''}</small>` : ''}</span>
         <span class="num">${n(a.earn)}${a.admin ? `<small class="num">관리자 ${sign(a.admin)}</small>` : ''}</span><b class="num ${tone(a.pnl)}">${a.n || a.pnl ? sign(a.pnl) : '-'}</b><b class="num">${n(a.total)}</b></div>`).join('')}</div>` : '<p class="empty">아직 포인트가 없어요</p>'}
@@ -144,7 +144,7 @@ const logo = (t) => `<span class="glogo ${t.of ?? t.id}${t.inv ? ' inv' : ''}${t
 const loginBtn = () => (G.state?.login === false ? '<span class="small muted">디스코드 로그인은 준비 중이에요</span>' : `<a class="${C.btn('primary')}" href="${C.BOT}/auth/login">디스코드로 로그인</a>`);
 
 function myCard() {
-  if (!G.me) return `<section class="card ghero"><div><h2>내전으로 모은 BP로 투자해 보세요</h2><p class="sub" style="margin:4px 0 0">로그인하면 내 포인트로 건스피를 사고팔 수 있어요. 한 번 로그인하면 이 브라우저에서는 30일 동안 유지돼요.</p></div>${loginBtn()}</section>`;
+  if (!G.me) return `<section class="card ghero"><div><h2>내전으로 모은 BP로 투자해 보세요</h2><p class="sub" style="margin:4px 0 0">로그인하면 내 포인트로 붐스닥 종목을 사고팔 수 있어요. 한 번 로그인하면 이 브라우저에서는 30일 동안 유지돼요.</p></div>${loginBtn()}</section>`;
   if (!G.me.pid) return `<section class="card ghero"><div><h2>아직 내전 선수로 등록하지 않았어요</h2><p class="sub" style="margin:4px 0 0">디스코드에서 <code>/등록</code> 을 먼저 하면 포인트를 받고 거래할 수 있어요.</p></div><button class="${C.btn('sm')}" data-act="glogout">로그아웃</button></section>`;
   const hs = Object.entries(G.me.holdings), stock = hs.reduce((a, [id, h]) => a + Math.floor((h.sh * price(id)) / SHARE), 0), cost = hs.reduce((a, [, h]) => a + h.cost, 0);
   return `<section class="card">
@@ -168,7 +168,7 @@ function ledgerRow(r, who = false) {
 function viewHome() {
   const cfg = bpConfig(G.state.config), st = G.state.status;
   return `${isOpen() ? '' : `<section class="card gopen"><b>🔔 ${openText()} 개장</b><span>그때부터 24시간 언제든 사고팔 수 있어요. 지금은 구경만 돼요.</span></section>`}${myCard()}
-  <section class="card"><div class="row between"><h2>건스피</h2><span class="small muted">${st ? `${when(st.ts)} 확인${st.ok ? '' : ' · 가격을 받아오지 못했어요'}` : ''}</span></div>
+  <section class="card"><div class="row between"><h2>붐스닥</h2><span class="small muted">${st ? `${when(st.ts)} 확인${st.ok ? '' : ' · 가격을 받아오지 못했어요'}` : ''}</span></div>
     <p class="sub">솔로 랭크 점수(아이언 IV 0LP = 0, 한 단계 100, 한 티어 400)가 움직이면 가격은 그 ${bpConfig(G.state.config).lev}배로 움직여요. 가격이 0이 되면 청산돼서 모두의 주식이 사라져요. 거래는 ${bpConfig(G.state.config).minSh}주부터, 1주 단위로 해요.</p>
     <div class="glist">${TICKERS.map((t) => { const p = G.state.prices[t.id];
       return `<a class="grow" href="#/gspi/${t.id}">${logo(t)}<span class="gname"><b>${t.name}${live(t.id) ? ` <em class="glive ${live(t.id).stop ? 'stop' : ''}">${live(t.id).tag}</em>` : ''}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) : '-'}</b>${p ? chg(change(t.id)) : '<small>가격 없음</small>'}</span></a>`; }).join('')}</div>
@@ -189,7 +189,7 @@ function viewTicker(id) {
   if (!t) return '<p class="empty">없는 종목이에요</p>';
   const c = change(id, RANGES[G.range][1] ? Date.now() - RANGES[G.range][1] : 0), h = G.me?.holdings?.[id], val = h ? Math.floor((h.sh * price(id)) / SHARE) : 0;
   const trades = G.state.trades.filter((r) => r.ticker === id).slice(0, 8);
-  return `<a class="small muted" href="#/gspi">‹ 건스피</a>
+  return `<a class="small muted" href="#/gspi">‹ 붐스닥</a>
   <section class="card">
     <div class="row" style="gap:10px">${logo(t)}<div><h2 style="margin:0">${t.name}</h2><p class="small muted">${C.esc(t.riotId)}</p></div></div>
     <p class="gtotal num">${p ? n(p.price) : '-'} <small>BP</small></p>
@@ -258,7 +258,7 @@ async function delPost(key) {
 }
 
 export function view(sub) {
-  if (!G.state) return `<p class="empty">${G.err ? `건스피를 불러오지 못했어요 (${C.esc(G.err)})` : '불러오는 중…'}</p>`;
+  if (!G.state) return `<p class="empty">${G.err ? `붐스닥을 불러오지 못했어요 (${C.esc(G.err)})` : '불러오는 중…'}</p>`;
   return sub ? viewTicker(sub) : viewHome();
 }
 
@@ -321,7 +321,7 @@ export function viewAdmin() {
   const cfg = bpConfig(G.state.config), st = G.state.status, mc = mmrConfig(G.state.mmr), tab = G.atab ?? 'mmr';
   const people = [...C.S.players].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const head = `<section class="card ahead"><div><h2>🛠️ 관리자</h2><p class="sub" style="margin:2px 0 0">${C.esc(G.me.name ?? '')} 님으로 로그인했어요</p></div>
-    <div class="chips">${[['mmr', '레이팅'], ['bp', '포인트'], ['price', '건스피 가격'], ['log', '전체 기록']].map(([k, label]) => C.chip(tab === k, 'atab', k, label)).join('')}</div></section>`;
+    <div class="chips">${[['mmr', '레이팅'], ['bp', '포인트'], ['price', '붐스닥 가격'], ['log', '전체 기록']].map(([k, label]) => C.chip(tab === k, 'atab', k, label)).join('')}</div></section>`;
 
   if (tab === 'price') return head + `<section class="card"><div class="row between"><h2>가격 (솔랭 점수)</h2><button class="${C.btn('sm')}" data-act="arefresh">지금 새로 받아오기</button></div>
     <p class="sub">1분마다 자동으로 받아와요. ${st ? `마지막 확인 ${when(st.ts)} · ${st.ok ? '정상' : '<b class="down">실패</b>'}` : '아직 확인한 적이 없어요'}</p>
@@ -330,7 +330,7 @@ export function viewAdmin() {
     <p class="small muted" style="margin-top:8px">가격을 직접 정하면 그 가격이 새 기준점이 되고, 그 뒤로는 솔랭 점수가 움직인 만큼만 (레버리지 배수로) 바뀌어요.</p>
   </section>
   <section class="card"><h2>거래 규칙</h2>
-    <div class="agrid">${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}${field('ac-lev', '건스피 레버리지 (배)', cfg.lev, 0.5)}${field('ac-min', '최소 거래 수량 (주)', cfg.minSh)}
+    <div class="agrid">${field('ac-fee', '거래 수수료 (%)', +(cfg.fee * 100).toFixed(2), 0.1)}${field('ac-lev', '붐스닥 레버리지 (배)', cfg.lev, 0.5)}${field('ac-min', '최소 거래 수량 (주)', cfg.minSh)}
       <label class="afield"><span>개장 시각</span><input id="ac-open" type="datetime-local" value="${localDT(cfg.open)}" style="width:auto"></label></div>
     <div class="row" style="margin-top:14px"><button class="${C.btn('primary')}" data-act="aconfig">저장</button></div>
   </section>`;
