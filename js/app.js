@@ -403,7 +403,10 @@ function leaders(pool) {
   const act = S.players.filter((p) => S.sp[pool][p.id].g);
   const top = (f) => { const p = [...act].sort((a, b) => f(b) - f(a))[0]; return p && f(p) > 0 ? p.id : null; };
   const x = (p) => S.sp[pool][p.id];
+  // DPG (골드당 딜량, 서폿으로 한 판 제외): 2판 이상 한 사람 중 가장 높은 사람 = 소년가장, 가장 낮은 사람 = 하마
+  const dpgs = act.filter((p) => x(p).nsG >= 2 && x(p).nsGold > 0).map((p) => [p.id, x(p).nsDmg / x(p).nsGold]).sort((a, b) => b[1] - a[1]);
   return {
+    dpg: dpgs[0]?.[0] ?? null, hippo: dpgs.length > 1 ? dpgs[dpgs.length - 1][0] : null,
     dmg: top((p) => (x(p).nsDur ? x(p).nsDmg / x(p).nsDur : 0)), tank: top((p) => x(p).mvp.tank), care: top((p) => x(p).mvp.care),
     kda: top((p) => (x(p).kg >= 2 ? (x(p).k + x(p).a) / Math.max(1, x(p).d) : 0)), games: top((p) => (x(p).g >= 5 ? x(p).g : 0)),
     tower: top((p) => (x(p).ng ? x(p).tdmg / x(p).ng : 0)), steal: top((p) => x(p).steal), ward: top((p) => (x(p).ng ? x(p).wards / x(p).ng : 0)), wkill: top((p) => (x(p).ng ? x(p).wkill / x(p).ng : 0)),
@@ -431,6 +434,8 @@ function titles(p, pool = S.pool) {
     if (L.dead === p.id) t.push(['👻 흑백 화면 단골', 'gray']);
   }
   if (L.dmg === p.id) t.push(['🗡️ 딜량왕', 'carrot']);
+  if (L.dpg === p.id) t.push(['👦 소년가장', 'blue']);
+  if (L.hippo === p.id) t.push(['🦛 하마', 'gray']);
   if (L.tank === p.id) t.push(['🛡️ 든든한 방패', 'blue']);
   if (L.care === p.id) t.push(['💚 수호천사', 'green']);
   if (L.kda === p.id) t.push(['⚔️ KDA 장인', 'carrot']);
@@ -514,6 +519,8 @@ const STATS = [
   ['🤝', '평균 어시스트', (x) => per(x.a, x.kg), f1],
   ['🛟', '평균 데스 (적은 순)', (x) => per(x.d, x.kg), f1, true],
   ['🔥', 'DPM (분당 딜량 · 서폿으로 한 판 제외)', (x) => per(x.nsDmg, x.nsDur / 60), int],
+  ['👦', '소년가장 (DPG 높은 순 · 골드당 딜량, 서폿으로 한 판 제외)', (x) => per(x.nsDmg, x.nsGold), (v) => v.toFixed(2)],
+  ['🦛', '하마 (DPG 낮은 순)', (x) => per(x.nsDmg, x.nsGold), (v) => v.toFixed(2), true],
   ['🛡️', '평균 받은 피해', (x) => per(x.taken, x.dg), int],
   ['💚', '평균 회복 · 보호막', (x) => per(x.heal, x.dg), int],
   ['성장'],
