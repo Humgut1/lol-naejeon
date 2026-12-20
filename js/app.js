@@ -428,14 +428,14 @@ function titles(p, pool = S.pool) {
     if (L.steal === p.id) t.push(['🥷 스틸왕', 'red']);
     if (L.ward === p.id) t.push(['👁️ 와드왕', 'green']);
     if (L.wkill === p.id) t.push(['🧹 와드 지우개', 'blue']);
+    if (L.dpg === p.id) t.push(['👦 소년가장', 'blue']);
+    if (L.hippo === p.id) t.push(['🦛 하마', 'gray']);
     if (L.lane === p.id) t.push(['🥊 라딸왕', 'red']);
     if (L.camp === p.id) t.push(['🏕️ 풀캠왕', 'green']);
     if (L.plate === p.id) t.push(['⛏️ 채굴왕', 'carrot']);
     if (L.dead === p.id) t.push(['👻 흑백 화면 단골', 'gray']);
   }
   if (L.dmg === p.id) t.push(['🗡️ 딜량왕', 'carrot']);
-  if (L.dpg === p.id) t.push(['👦 소년가장', 'blue']);
-  if (L.hippo === p.id) t.push(['🦛 하마', 'gray']);
   if (L.tank === p.id) t.push(['🛡️ 든든한 방패', 'blue']);
   if (L.care === p.id) t.push(['💚 수호천사', 'green']);
   if (L.kda === p.id) t.push(['⚔️ KDA 장인', 'carrot']);
@@ -519,8 +519,8 @@ const STATS = [
   ['🤝', '평균 어시스트', (x) => per(x.a, x.kg), f1],
   ['🛟', '평균 데스 (적은 순)', (x) => per(x.d, x.kg), f1, true],
   ['🔥', 'DPM (분당 딜량 · 서폿으로 한 판 제외)', (x) => per(x.nsDmg, x.nsDur / 60), int],
-  ['👦', '소년가장 (DPG 높은 순 · 골드당 딜량, 서폿으로 한 판 제외)', (x) => per(x.nsDmg, x.nsGold), (v) => v.toFixed(2)],
-  ['🦛', '하마 (DPG 낮은 순)', (x) => per(x.nsDmg, x.nsGold), (v) => v.toFixed(2), true],
+  ['👦', '소년가장 (DPG 높은 순 · 골드당 딜량, 서폿으로 한 판 제외)', (x) => per(x.nsDmg, x.nsGold), (v) => v.toFixed(2), false, true],
+  ['🦛', '하마 (DPG 낮은 순)', (x) => per(x.nsDmg, x.nsGold), (v) => v.toFixed(2), true, true],
   ['🛡️', '평균 받은 피해', (x) => per(x.taken, x.dg), int],
   ['💚', '평균 회복 · 보호막', (x) => per(x.heal, x.dg), int],
   ['성장'],
@@ -592,10 +592,14 @@ function champSheet(name) {
 
 /* ---------- 화면: 전적검색 · 개인 전적 ---------- */
 function searchBox() {
-  return `<div class="search"><span class="si">🔎</span><input id="q" type="search" placeholder="이름이나 롤닉네임으로 전적 검색" autocomplete="off" enterkeyhint="search"><div id="qlist" class="qlist"></div></div>`;
+  return `<div class="search"><span class="si">🔎</span><input id="q" type="search" placeholder="이름 검색 · 매치업은 A vs B" autocomplete="off" enterkeyhint="search"><div id="qlist" class="qlist"></div></div>`;
 }
 const findPlayers = (q) => { const k = riotNorm(q); return k ? S.players.filter((p) => [p.name, p.riotId, ...(p.alts ?? [])].some((v) => riotNorm(v).includes(k))).sort((a, b) => S.st[b.id].g - S.st[a.id].g).slice(0, 8) : []; };
-const searchList = (q) => { const r = findPlayers(q);
+const searchList = (q) => {
+  const two = q.match(/^(.+?)\s+(?:vs\.?|대)\s+(.+)$/i); // "임세준 vs 김동현" → 매치업
+  if (two) { const a = findPlayers(two[1])[0], b = findPlayers(two[2]).find((p) => p.id !== a?.id);
+    return a && b ? `<button data-act="vs" data-id="${a.id}|${b.id}">${avatar(a, 30)}${avatar(b, 30)}<b>${esc(a.name)} vs ${esc(b.name)}</b><span class="small muted">매치업 보기</span></button>` : '<p class="small muted">두 사람을 찾지 못했어요</p>'; }
+  const r = findPlayers(q);
   return r.length ? r.map((p) => `<button data-act="player" data-id="${p.id}">${avatar(p, 30)}<b>${esc(p.name)}</b><span class="small muted">${esc([p.riotId, ...(p.alts ?? [])].filter(Boolean).join(' · '))}${p.guest ? ' · 미등록' : ''} · ${S.st[p.id].g}판</span></button>`).join('') : q.trim() ? '<p class="small muted">찾는 선수가 없어요</p>' : ''; };
 
 function viewPlayer(id) {
@@ -615,6 +619,13 @@ function viewPlayer(id) {
     const v = (vsMap[e.pos + '|' + o.player] ??= { g: 0, w: 0 }); v.g++; if (win) v.w++;
   }
   const vs = Object.entries(vsMap).sort((a, b) => b[1].g - a[1].g || b[1].w - a[1].w).slice(0, 8);
+  // 적으로 만난 사람별 승률 (라인 상관없이)
+  const foeMap = {};
+  for (const { m, side, win } of mine) {
+    if (S.R[m.ruleset]?.pool !== pool) continue;
+    for (const t of m.teams[side === 'blue' ? 'red' : 'blue']) if (S.P[t.player]) { const v = (foeMap[t.player] ??= { g: 0, w: 0 }); v.g++; if (win) v.w++; }
+  }
+  const foes = Object.entries(foeMap).sort((a, b) => b[1].g - a[1].g || b[1].w - a[1].w).slice(0, 8);
   const wrRow = (label, v, act = '') => `<div class="statrow" ${act}><span class="sl">${label}</span><span class="wrbar"><i style="width:${pct(v.w, v.g)}%"></i></span><span class="num small"><b>${pct(v.w, v.g)}%</b> · ${v.g}판</span></div>`;
   const kpi = (b, label) => `<div class="kpi"><b>${b}</b><span>${label}</span></div>`;
   const records = [x.dbl && `더블킬 ${x.dbl}`, x.tri && `트리플킬 ${x.tri}`, x.quadra && `쿼드라킬 ${x.quadra}`, x.penta && `펜타킬 ${x.penta}`, x.spree >= 3 && `최다 연속 ${x.spree}킬`, x.steal && `스틸 ${x.steal}`].filter(Boolean);
@@ -653,11 +664,51 @@ function viewPlayer(id) {
       ${champs.length ? `<div><h3>자주 한 챔피언</h3>${champs.map(([c, v]) => wrRow(`${champIcon(c)}${esc(c)}`, v)).join('')}</div>` : ''}
       ${posList.length ? `<div><h3>포지션별</h3>${posList.map(([k, v]) => wrRow(POS_KO[k], v)).join('')}</div>` : ''}
       ${duo.length ? `<div><h3>같은 팀일 때 잘 맞는 사람</h3>${duo.map(([q, v]) => wrRow(esc(S.P[q].name), v)).join('')}</div>` : ''}
-      ${vs.length ? `<div><h3>맞라인 상대 전적</h3>${vs.map(([k, v]) => { const [pos, q] = k.split('|'); return wrRow(`<small class="muted">${POS_KO[pos]}</small> vs ${esc(S.P[q].name)}`, v, `data-act="player" data-id="${q}" style="cursor:pointer"`); }).join('')}</div>` : ''}
+      ${vs.length ? `<div><h3>맞라인 상대 전적</h3>${vs.map(([k, v]) => { const [pos, q] = k.split('|'); return wrRow(`<small class="muted">${POS_KO[pos]}</small> vs ${esc(S.P[q].name)}`, v, `data-act="vs" data-id="${id}|${q}" style="cursor:pointer"`); }).join('')}</div>` : ''}
+      ${foes.length ? `<div><h3>적으로 만난 사람 <small class="muted">누르면 매치업</small></h3>${foes.map(([q, v]) => wrRow(`vs ${esc(S.P[q].name)}`, v, `data-act="vs" data-id="${id}|${q}" style="cursor:pointer"`)).join('')}</div>` : ''}
     </div>` : `<p class="empty">아직 ${POOL_KO[pool]} 경기 기록이 없어요</p>`}
   </section>
   <h3 class="day">최근 경기 <span>${mine.length}판 · 모든 룰</span></h3>
   ${mine.length ? mine.map(row).join('') : '<p class="empty">아직 경기 기록이 없어요</p>'}`;
+}
+
+/* ---------- 화면: 매치업 (두 사람이 적으로 만난 판) ---------- */
+function viewVs(a, b) {
+  const A = S.P[a], B = S.P[b];
+  if (!A || !B || a === b) return `${searchBox()}<p class="empty">선수를 찾지 못했어요</p>`;
+  const games = [], same = { g: 0, w: 0 };
+  for (const m of allMatches().reverse()) {
+    const find = (id) => { for (const side of ['blue', 'red']) { const e = m.teams[side].find((t) => t.player === id); if (e) return { e, side }; } return null; };
+    const x = find(a), y = find(b);
+    if (!x || !y) continue;
+    if (x.side === y.side) { same.g++; if (m.winner === x.side) same.w++; continue; }
+    games.push({ m, x: x.e, y: y.e, sx: x.side, sy: y.side, win: m.winner === x.side });
+  }
+  const g = games.length, w = games.filter((r) => r.win).length;
+  const lane = games.filter((r) => r.x.pos && r.x.pos === r.y.pos), lw = lane.filter((r) => r.win).length;
+  // 적으로 만난 판에서의 평균 지표
+  const agg = (key, skey) => { const o = { n: 0, k: 0, d: 0, a: 0, tk: 0, dmg: 0, taken: 0, cs: 0, gold: 0, vision: 0, min: 0 };
+    for (const r of games) { const e = r[key]; if (e.dmg == null) continue;
+      o.n++; o.k += e.k ?? 0; o.d += e.d ?? 0; o.a += e.a ?? 0; o.tk += r.m.teams[r[skey]].reduce((n, t) => n + (t.k ?? 0), 0);
+      o.dmg += e.dmg; o.taken += e.taken ?? 0; o.cs += e.cs ?? 0; o.gold += e.gold ?? 0; o.vision += e.vision ?? 0; o.min += (r.m.duration || 0) / 60; }
+    return o; };
+  const sa = agg('x', 'sx'), sb = agg('y', 'sy'), int = (v) => Math.round(v).toLocaleString(), f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
+  const ROWS = [
+    ['KDA', (o) => (o.k + o.a) / Math.max(1, o.d), f2], ['평균 킬', (o) => o.k / o.n, f1], ['평균 데스', (o) => o.d / o.n, f1, true], ['평균 어시', (o) => o.a / o.n, f1],
+    ['킬 관여율', (o) => (o.tk ? ((o.k + o.a) / o.tk) * 100 : 0), (v) => Math.round(v) + '%'], ['DPM (분당 딜량)', (o) => o.dmg / Math.max(1, o.min), int], ['평균 받은 피해', (o) => o.taken / o.n, int],
+    ['분당 CS', (o) => o.cs / Math.max(1, o.min), f1], ['분당 골드', (o) => o.gold / Math.max(1, o.min), int], ['골드당 딜량 (DPG)', (o) => (o.gold ? o.dmg / o.gold : 0), f2], ['평균 시야 점수', (o) => o.vision / o.n, f1],
+  ];
+  const cmp = sa.n ? ROWS.map(([label, get, fmt, low]) => { const va = get(sa), vb = get(sb), up = low ? va < vb : va > vb, dn = low ? vb < va : vb > va;
+    return `<div class="vsrow"><b class="num ${up ? 'hi' : ''}">${fmt(va)}</b><span>${label}</span><b class="num ${dn ? 'hi' : ''}">${fmt(vb)}</b></div>`; }).join('') : '';
+  const who = (p, cls = '') => `<button class="vs-p ${cls}" data-act="player" data-id="${p.id}">${avatar(p, 56)}<b>${esc(p.name)}</b></button>`;
+  return `${searchBox()}
+  <section class="card vs">
+    <div class="vs-top">${who(A)}<div class="vs-sc"><b class="num">${w} : ${g - w}</b><small>${g ? `적으로 ${g}판 · ${esc(A.name)} 승률 ${pct(w, g)}%` : '적으로 만난 판이 없어요'}</small></div>${who(B)}</div>
+    ${g ? `<div class="vs-bar"><i style="width:${pct(w, g)}%"></i></div>` : ''}
+    <p class="row small" style="gap:6px;margin-top:12px;justify-content:center">${lane.length ? badge(`맞라인 ${lane.length}판 · ${lw}승 ${lane.length - lw}패`, 'blue') : ''}${same.g ? badge(`같은 팀 ${same.g}판 · ${same.w}승 ${same.g - same.w}패`, 'green') : ''}</p>
+  </section>
+  ${cmp ? `<section class="card"><h2>적으로 만난 판의 평균</h2><p class="small muted">${sa.n}판 기준 · 더 좋은 쪽이 굵게 표시돼요</p><div class="vs-cmp">${cmp}</div></section>` : ''}
+  ${g ? `<h3 class="day">적으로 만난 경기 <span>${g}판</span></h3>${games.map((r, i) => `<p class="vs-res small"><b class="${r.win ? 'w' : 'l'}">${esc(r.win ? A.name : B.name)} 승</b> · ${fmtDate(r.m.date)}${r.x.pos && r.x.pos === r.y.pos ? ` · ${POS_KO[r.x.pos]} 맞라인` : ''} · ${esc(r.x.champion ?? '')} vs ${esc(r.y.champion ?? '')}</p>${matchCard(r.m, false, i < 2)}`).join('')}` : ''}`;
 }
 
 /* ---------- 화면: 룰 ---------- */
@@ -675,12 +726,12 @@ function viewRules() {
 
 /* ---------- 라우팅 · 이벤트 ---------- */
 const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), late: () => LT.view(), admin: () => GS.viewAdmin(), guide: () => viewGuide({ esc, btn, state: GS.publicState() }) };
-const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? 'matches' : t === 'admin' ? 'admin' : t.startsWith('gspi/') ? 'gspi' : VIEWS[t] ? t : 'team'; };
+const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') || t.startsWith('vs/') ? 'matches' : t === 'admin' ? 'admin' : t.startsWith('gspi/') ? 'gspi' : VIEWS[t] ? t : 'team'; };
 const pageId = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? decodeURIComponent(t.slice(2)) : null; };
 function render() {
   const t = tab();
   const h = location.hash.replace('#/', '').split('?')[0];
-  $('#app').innerHTML = pageId() ? viewPlayer(pageId()) : h.startsWith('gspi/') ? GS.view(h.slice(5)) : h === 'admin' ? GS.viewAdmin() : VIEWS[t]();
+  $('#app').innerHTML = pageId() ? viewPlayer(pageId()) : h.startsWith('vs/') ? viewVs(...h.slice(3).split('/').map(decodeURIComponent)) : h.startsWith('gspi/') ? GS.view(h.slice(5)) : h === 'admin' ? GS.viewAdmin() : VIEWS[t]();
   document.querySelectorAll('#tabs a').forEach((a) => { a.classList.toggle('on', a.dataset.tab === t); if (a.dataset.tab === 'admin') a.hidden = !GS.isAdmin(); });
 }
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); }
@@ -714,6 +765,7 @@ const ACT = {
   upsend: () => { sendReplay(); return false; },
   upall: () => { sendReplay(true); return false; },
   gdjump: (id) => { document.getElementById('gd-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return false; },
+  vs: (id) => { location.hash = '#/vs/' + id.split('|').map(encodeURIComponent).join('/'); return false; },
   player: (id) => { $('#sheet').hidden = true; location.hash = '#/p/' + encodeURIComponent(id); return false; },
   pfold: (id) => { S.pOpen.has(id) ? S.pOpen.delete(id) : S.pOpen.add(id); },
   export: () => {

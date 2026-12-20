@@ -537,3 +537,14 @@ button.atier { border: 0; background: none; text-align: left; align-items: flex-
 [data-seed-user-color-scheme="dark"] { color-scheme: dark; }
 [data-seed-user-color-scheme="light"] { color-scheme: light; }
 .asel option, .asel optgroup { background: var(--bg); color: var(--fg); }
+
+/* 매치업 */
+.vs-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.vs-p { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.vs-sc { text-align: center; } .vs-sc b { display: block; font-size: 30px; } .vs-sc small { color: var(--fg-mute); font-size: 12px; }
+.vs-bar { height: 8px; border-radius: 99px; background: #f04452; overflow: hidden; margin-top: 14px; } .vs-bar i { display: block; height: 100%; background: #3182f6; }
+.vs-cmp { margin-top: 10px; }
+.vsrow { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); font-size: 14px; }
+.vsrow:last-child { border-bottom: 0; } .vsrow span { color: var(--fg-mute); font-size: 12.5px; min-width: 110px; text-align: center; }
+.vsrow b { font-weight: 500; color: var(--fg-mute); } .vsrow b:first-child { text-align: right; } .vsrow b.hi { font-weight: 800; color: var(--fg); }
+.vs-res { margin: 14px 4px 6px; color: var(--fg-mute); } .vs-res b.w { color: #3182f6; } .vs-res b.l { color: #f04452; }
