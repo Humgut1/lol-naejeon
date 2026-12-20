@@ -27,11 +27,8 @@ async function readMeta(file) {
   throw new Error('리플레이 결과표가 잘려 있어요');
 }
 
-// file: File 또는 Blob, name: 파일 이름 (경기 번호를 여기서 얻어요)
-export async function readRofl(file, name = file.name ?? '') {
-  const meta = await readMeta(file);
-  const stats = typeof meta.statsJson === 'string' ? JSON.parse(meta.statsJson) : meta.statsJson;
-  if (!Array.isArray(stats) || !stats.length) throw new Error('선수 기록이 없는 리플레이예요');
+// 결과표(선수별 항목 배열) → 우리가 쓰는 선수 기록. 사이트(파일에서 읽을 때)와 봇(보관해 둔 원본에서 다시 뽑을 때)이 같이 써요.
+export function statPlayers(stats) {
   const n = (v) => Math.max(0, Math.round(+v || 0));
   // 패치마다 항목 이름이 조금씩 달라서, 후보 이름 중 처음 있는 것을 써요. 없으면 null.
   const first = (s, ...keys) => { for (const k of keys) if (s[k] != null && s[k] !== '') return n(s[k]); return null; };
@@ -60,10 +57,21 @@ export async function readRofl(file, name = file.name ?? '') {
     wards: first(s, 'WARD_PLACED'), wkill: first(s, 'WARD_KILLED'), cwards: first(s, 'VISION_WARDS_BOUGHT_IN_GAME', 'WARD_PLACED_DETECTOR'),
     tdmg: first(s, 'TOTAL_DAMAGE_DEALT_TO_TURRETS', 'TOTAL_DAMAGE_DEALT_TO_BUILDINGS'), towers: first(s, 'TURRET_TAKEDOWNS', 'TURRETS_KILLED'),
     steal: first(s, 'OBJECTIVES_STOLEN'),
+    dead: first(s, 'TOTAL_TIME_SPENT_DEAD'), plate: first(s, 'Missions_GoldFromTurretPlatesTaken'), early: first(s, 'Missions_TakedownsBefore15Min'),
+    augs: list(...[1, 2, 3, 4, 5, 6].map((i) => first(s, 'PLAYER_AUGMENT_' + i))), // 증바람 증강 (협곡은 전부 0)
     pings: pings(s),
   }));
   // 포지션은 양 팀 모두 다섯 자리가 겹치지 않게 채워졌을 때만 믿어요 (칼바람에는 포지션이 없어요)
   const okPos = ['blue', 'red'].every((side) => { const t = players.filter((p) => p.side === side); return t.length === 5 && new Set(t.map((p) => p.pos)).size === 5 && t.every((p) => p.pos); });
   if (!okPos) for (const p of players) p.pos = null;
+  return players;
+}
+
+// file: File 또는 Blob, name: 파일 이름 (경기 번호를 여기서 얻어요)
+export async function readRofl(file, name = file.name ?? '') {
+  const meta = await readMeta(file);
+  const stats = typeof meta.statsJson === 'string' ? JSON.parse(meta.statsJson) : meta.statsJson;
+  if (!Array.isArray(stats) || !stats.length) throw new Error('선수 기록이 없는 리플레이예요');
+  const players = statPlayers(stats);
   return { gameId: (name.match(/(\d{6,12})/) ?? [])[1] ?? null, duration: Math.round((+meta.gameLength || 0) / 1000), players, keys: Object.keys(stats[0]).sort(), raw: stats }; // raw = 결과표 원본 (모든 항목). 봇이 그대로 보관해요
 }

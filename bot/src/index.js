@@ -5,6 +5,7 @@ import { buildCommands } from './commands.js';
 import { Bank } from './bank.js';
 import { hasBank, bank, syncEarn, handleGspi, onCron, sessionToken, isAdmin } from './gspi.js';
 import { handleLate } from './late.js';
+import { statPlayers } from '../../js/rofl.js';
 import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp, riotNorm, findByRiot, computeMMR, mmrConfig, laneRater } from '../../js/core.js';
 
 const EPHEMERAL = 64;
@@ -345,6 +346,7 @@ function cleanReplay(m, R) {
   const extra = (p) => Object.fromEntries(Object.entries({ lv: opt(p.lv, 30), items: ids(p.items, 7), runes: ids(p.runes, 3), spells: ids(p.spells, 2),
     dbl: opt(p.dbl, 200), tri: opt(p.tri, 200), quad: opt(p.quad, 200), penta: opt(p.penta, 200), spree: opt(p.spree, 200),
     wards: opt(p.wards, 2000), wkill: opt(p.wkill, 2000), cwards: opt(p.cwards, 2000), tdmg: opt(p.tdmg, 5e6), towers: opt(p.towers, 50), steal: opt(p.steal, 50),
+    dead: opt(p.dead, 1e5), plate: opt(p.plate, 1e5), early: opt(p.early, 300), augs: Array.isArray(p.augs) && p.augs.some((v) => +v) ? ids(p.augs, 6) : undefined,
     pings: pings(p.pings) }).filter(([, v]) => v !== undefined));
   const players = m.players.map((p) => ({
     side: p.side === 'blue' || p.side === 'red' ? p.side : bad('팀 정보가 없어요'), win: p.win === true,
@@ -421,6 +423,31 @@ async function saveReplay(env, input, by) {
   await write(env, 'matches', matchesText(matches), ma.sha, `봇: 리플레이 등록 ${c.gameId}`);
   await earn(env, matches, R, [match.id]);
   return { match, merged: !!old, added, players: [...teams.blue, ...teams.red].map((e) => players.find((p) => p.id === e.player)), rule: R[match.ruleset] };
+}
+
+// 보관해 둔 결과표 원본에서 수치를 다시 뽑아 전적에 채워요 (새 통계 항목을 추가했을 때, 다시 올리지 않아도 되게).
+// 날짜 · 룰 · 선수 · 승패는 건드리지 않고, 다시 올리기와 같은 방식으로 수치만 바꿔요. 한 번에 한 번만 저장해요.
+export async function refill(env) {
+  const [pl, ma, ru] = await Promise.all([read(env, 'players'), read(env, 'matches'), read(env, 'rulesets')]);
+  const R = Object.fromEntries(ru.data.map((r) => [r.id, r])), players = pl.data, matches = ma.data, before = JSON.stringify(matches), done = [], skipped = [];
+  for (const { gid, json } of (await bank(env, 'rawAll')).raws) {
+    const dup = matches.find((m) => m.id === 'r' + gid || m.replayId === gid);
+    try {
+      if (!dup) throw new Error('전적에 없는 경기');
+      const c = cleanReplay({ gameId: gid, again: true, ruleset: dup.ruleset, date: dup.date, duration: dup.duration, players: statPlayers(JSON.parse(json)).map((p) => ({ ...p, champion: '' })) }, R);
+      const who = (e) => findByRiot(players, e)?.p.id, pairs = [];
+      for (const side of ['blue', 'red']) for (const old of dup.teams[side]) {
+        const hit = c.players.filter((e) => e.side === side && who(e) === old.player);
+        if (hit.length !== 1) throw new Error('선수 구성이 달라요');
+        pairs.push([old, hit[0]]);
+      }
+      for (const [old, e] of pairs) Object.assign(old, { k: e.k, d: e.d, a: e.a, dmg: e.dmg, taken: e.taken, heal: e.heal, cs: e.cs, gold: e.gold, vision: e.vision, multi: e.multi, ...e.extra });
+      done.push(dup.id);
+    } catch (e) { skipped.push(`${gid}: ${e.message}`); }
+  }
+  const changed = JSON.stringify(matches) !== before;
+  if (changed) { await write(env, 'matches', matchesText(matches), ma.sha, `봇: 보관한 결과표로 새 항목 채우기 (${done.length}판)`); await earn(env, matches, R, done); }
+  return { done: done.length, changed, skipped };
 }
 
 // 결과표 원본 보관: 선수 10명 이하, 글자 수 제한 안에서 그대로 넣어요. 실패해도 경기 등록은 그대로 돼요.
@@ -541,7 +568,7 @@ function later(i, ctx, first, work) {
 
 /* ---------- 진입점 ---------- */
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(onCron(env, { read, loadAll })); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(onCron(env, { read, loadAll, refill })); },
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
     if (path === '/replay/keys' && request.method === 'GET') return rawKeys(request, env);

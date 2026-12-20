@@ -117,6 +117,7 @@ export class Bank {
   /* ---------- 리플레이 결과표 원본 (모든 항목. 나중에 새 통계를 뽑을 때 써요) ---------- */
   op_rawPut({ gid, json }) { this.run('INSERT INTO raws (gid, ts, json) VALUES (?, ?, ?) ON CONFLICT(gid) DO UPDATE SET ts = excluded.ts, json = excluded.json', gid, Date.now(), json); }
   op_rawGet({ gid }) { const r = gid ? this.all('SELECT gid, ts, json FROM raws WHERE gid = ?', gid)[0] : this.all('SELECT gid, ts, json FROM raws ORDER BY ts DESC LIMIT 1')[0]; return { raw: r ?? null }; }
+  op_rawAll() { return { raws: this.all('SELECT gid, json FROM raws ORDER BY gid') }; }
   op_rawList() { return { gids: this.all('SELECT gid FROM raws ORDER BY gid').map((r) => r.gid) }; }
 
   /* ---------- 종목토론방 ---------- */

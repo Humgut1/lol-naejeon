@@ -209,6 +209,7 @@ export async function handleGspi(request, env, deps) {
 }
 
 // 10분마다: 가격 갱신. 처음 한 번은 지금까지의 경기 포인트를 모두 넣어요.
+const FILL_VER = 1;
 export async function onCron(env, deps) {
   if (!hasBank(env)) return;
   if (!(await bank(env, 'kvGet', { k: 'earnInit4' })).v) {
@@ -217,6 +218,10 @@ export async function onCron(env, deps) {
     await bank(env, 'kvSet', { k: 'earnInit4', v: Date.now() });
   } else { // 새로 등록한 사람에게 시작 포인트 챙겨주기
     try { await syncEarn(env, [], {}, { mids: [], players: (await deps.read(env, 'players')).data }); } catch (e) { console.log('시작 포인트 반영 실패', e.message); }
+  }
+  // 새 통계 항목을 추가하면 FILL_VER 를 올려요. 그러면 보관한 결과표에서 한 번 다시 뽑아 전적에 채워요.
+  if (deps.refill && (await bank(env, 'kvGet', { k: 'rawFill' })).v !== FILL_VER) {
+    try { const r = await deps.refill(env); await bank(env, 'kvSet', { k: 'rawFill', v: FILL_VER }); console.log('결과표 다시 채우기', JSON.stringify(r)); } catch (e) { console.log('결과표 다시 채우기 실패', e.message); }
   }
   await refreshPrices(env);
 }

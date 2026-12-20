@@ -173,6 +173,20 @@ assert.equal((await post({ ticket, match: { ...replayM, players: replayPlayers.m
 const nBefore = JSON.parse(files.matches.text).length;
 const rawRows = replayPlayers.map((p, n) => ({ NAME: 'n' + n, PUUID: 'secret' + n, RIOT_ID_GAME_NAME: 'g' + n, CHAMPIONS_KILLED: String(n), SOLO_THING: n }));
 let upRes = await post({ ticket, match: replayM, raw: rawRows });
+{ // 보관한 원본에서 새 항목 다시 채우기: 수치만 바뀌고 날짜 · 선수는 그대로
+  const { refill } = await import('./src/index.js');
+  const full = replayPlayers.map((p) => ({ TEAM: p.side === 'blue' ? '100' : '200', WIN: p.win ? 'Win' : 'Fail', RIOT_ID_GAME_NAME: p.riotId.split('#')[0], RIOT_ID_TAG_LINE: p.riotId.split('#')[1] ?? '', PUUID: p.puuid,
+    CHAMPIONS_KILLED: p.k, NUM_DEATHS: p.d, ASSISTS: p.a, TOTAL_DAMAGE_DEALT_TO_CHAMPIONS: p.dmg, TOTAL_TIME_SPENT_DEAD: '123', Missions_GoldFromTurretPlatesTaken: '450', Missions_TakedownsBefore15Min: '3', PLAYER_AUGMENT_1: '0' }));
+  await bankOp('rawPut', { gid: replayM.gameId, json: JSON.stringify(full) });
+  const keepText = files.matches.text;
+  const beforeM = JSON.parse(files.matches.text).find((m) => m.id === 'r' + replayM.gameId);
+  const r = await refill(env); assert.deepEqual([r.done, r.changed, r.skipped], [1, true, []]);
+  const afterM = JSON.parse(files.matches.text).find((m) => m.id === 'r' + replayM.gameId), e0 = afterM.teams.blue[0];
+  assert.deepEqual([e0.dead, e0.plate, e0.early, e0.augs], [123, 450, 3, undefined]);
+  assert.deepEqual([afterM.date, afterM.winner, afterM.teams.blue.map((e) => e.player)], [beforeM.date, beforeM.winner, beforeM.teams.blue.map((e) => e.player)]);
+  assert.equal((await refill(env)).changed, false, '두 번 돌려도 그대로');
+  await bankOp('rawPut', { gid: replayM.gameId, json: JSON.stringify(rawRows) }); files.matches.text = keepText; // 가짜 원본이라 되돌려 둬요
+}
 { // 결과표 원본 보관: 목록과 항목 보기 (닉네임 · 계정 ID는 안 보여요)
   const get = async (q) => { const r = await worker.fetch(new Request('https://bot.test/replay/keys' + q), env, ctx); return { status: r.status, ...(await r.json()) }; };
   assert.deepEqual((await get('?list=1')).gids, [replayM.gameId]);

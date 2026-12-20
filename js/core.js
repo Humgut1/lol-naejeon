@@ -33,7 +33,7 @@ export function computeStats(players, matches, R, only = null) {
   const st = {};
   for (const p of players) {
     st[p.id] = { g: 0, w: 0, k: 0, d: 0, a: 0, kg: 0, pos: {}, champ: {}, duo: {}, form: [], dmg: 0, dg: 0, taken: 0, heal: 0, cs: 0, gold: 0, vision: 0, dur: 0, tk: 0, mvp: { dmg: 0, tank: 0, care: 0 }, quadra: 0, penta: 0,
-      ng: 0, dbl: 0, tri: 0, spree: 0, wards: 0, wkill: 0, cwards: 0, tdmg: 0, towers: 0, steal: 0, lvgap: 0, nsDmg: 0, nsDur: 0, png: 0, pingAll: 0, pings: {}, // ng = 새 항목이 있는 경기 수, png = 핑 기록이 있는 경기 수
+      ng: 0, dbl: 0, tri: 0, spree: 0, wards: 0, wkill: 0, cwards: 0, tdmg: 0, towers: 0, steal: 0, lvgap: 0, nsDmg: 0, nsDur: 0, dead: 0, plate: 0, early: 0, xg: 0, png: 0, pingAll: 0, pings: {}, // ng = 새 항목이 있는 경기 수, png = 핑 기록이 있는 경기 수
       score: tierScore(p), pg: { sr: { g: 0, w: 0 }, aram: { g: 0, w: 0 } } };
   }
   const bump = (o, key, win) => { const x = (o[key] ??= { g: 0, w: 0 }); x.g++; if (win) x.w++; };
@@ -52,6 +52,7 @@ export function computeStats(players, matches, R, only = null) {
       if (e.dmg != null) { x.dmg += e.dmg; x.dg++; x.taken += e.taken ?? 0; x.heal += e.heal ?? 0; x.cs += e.cs ?? 0; x.gold += e.gold ?? 0; x.vision += e.vision ?? 0; x.dur += m.duration ?? 0;
         if (e.pos !== 'SUP') { x.nsDmg += e.dmg; x.nsDur += m.duration ?? 0; } // DPM 은 서포터로 한 판을 빼고 계산해요
       }
+      if (e.dead != null) { x.dead += e.dead; x.plate += e.plate ?? 0; x.early += e.early ?? 0; x.xg++; } // xg = 죽어 있던 시간 · 포탑 방패 골드 · 15분 전 킬 관여가 있는 경기 수
       if (e.lv != null || e.dbl != null) { // 새 항목이 있는 리플레이
         x.ng++; x.dbl += e.dbl ?? 0; x.tri += e.tri ?? 0; x.quadra += e.quad ?? 0; x.penta += e.penta ?? 0; x.spree = Math.max(x.spree, e.spree ?? 0);
         x.wards += e.wards ?? 0; x.wkill += e.wkill ?? 0; x.cwards += e.cwards ?? 0; x.tdmg += e.tdmg ?? 0; x.towers += e.towers ?? 0; x.steal += e.steal ?? 0;
