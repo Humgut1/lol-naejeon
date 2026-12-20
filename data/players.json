@@ -367,13 +367,12 @@
       "벨베스",
       "리 신"
     ],
-    "division": "III"
-  },
-  {
-    "id": "p42",
-    "name": "영하이",
-    "riotId": "영하이#282",
-    "guest": true,
-    "rpuuid": "4b0eb67b-0964-5f17-93f1-23502cdb67cc"
+    "division": "III",
+    "alts": [
+      "영하이#282"
+    ],
+    "altPuuids": [
+      "4b0eb67b-0964-5f17-93f1-23502cdb67cc"
+    ]
   }
 ]
