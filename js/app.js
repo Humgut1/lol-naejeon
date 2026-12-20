@@ -497,7 +497,6 @@ const STATS = [
   ['🤝', '평균 어시스트', (x) => per(x.a, x.kg), f1],
   ['🛟', '평균 데스 (적은 순)', (x) => per(x.d, x.kg), f1, true],
   ['🔥', 'DPM (분당 딜량 · 서폿으로 한 판 제외)', (x) => per(x.nsDmg, x.nsDur / 60), int],
-  ['🤺', '솔로킬', (x) => (x.sg ? x.solo : null), (v) => v + '회', false, true],
   ['🛡️', '평균 받은 피해', (x) => per(x.taken, x.dg), int],
   ['💚', '평균 회복 · 보호막', (x) => per(x.heal, x.dg), int],
   ['성장'],
@@ -589,7 +588,7 @@ function viewPlayer(id) {
   const vs = Object.entries(vsMap).sort((a, b) => b[1].g - a[1].g || b[1].w - a[1].w).slice(0, 8);
   const wrRow = (label, v, act = '') => `<div class="statrow" ${act}><span class="sl">${label}</span><span class="wrbar"><i style="width:${pct(v.w, v.g)}%"></i></span><span class="num small"><b>${pct(v.w, v.g)}%</b> · ${v.g}판</span></div>`;
   const kpi = (b, label) => `<div class="kpi"><b>${b}</b><span>${label}</span></div>`;
-  const records = [x.dbl && `더블킬 ${x.dbl}`, x.tri && `트리플킬 ${x.tri}`, x.quadra && `쿼드라킬 ${x.quadra}`, x.penta && `펜타킬 ${x.penta}`, x.spree >= 3 && `최다 연속 ${x.spree}킬`, x.steal && `스틸 ${x.steal}`, x.solo && `솔로킬 ${x.solo}`].filter(Boolean);
+  const records = [x.dbl && `더블킬 ${x.dbl}`, x.tri && `트리플킬 ${x.tri}`, x.quadra && `쿼드라킬 ${x.quadra}`, x.penta && `펜타킬 ${x.penta}`, x.spree >= 3 && `최다 연속 ${x.spree}킬`, x.steal && `스틸 ${x.steal}`].filter(Boolean);
 
   const row = ({ m, e, side, win }) => {
     const r = S.R[m.ruleset], kills = m.teams[side].reduce((a, t) => a + (t.k ?? 0), 0), mins = Math.max(1, (m.duration || 0) / 60), open = S.pOpen.has(m.id);

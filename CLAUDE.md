@@ -39,8 +39,6 @@
 ## 알려진 문제 · 할 일 (2026-12-16 기준)
 
 - [ ] 예전 6판을 같은 .rofl 파일로 다시 올려 새 항목 채우기 (사용자). 봇은 2026-12-16에 새 코드로 배포됨.
-- [ ] 리플레이 항목 이름은 실제 파일로 확인하지 못했다 (`js/rofl.js`의 `first(...)` 후보 이름은 기억에 의존). 특히 소환사 주문. 올리기 화면의 "이 파일에 들어 있는 항목 보기"로 실제 이름을 확인해 맞출 것.
-- [ ] 솔로킬(`solo`)은 리플레이 파일에 그 항목이 있어야 나온다. `js/rofl.js`의 후보 이름(`SOLO_KILLS` 등)은 추측이라, 올리기 화면의 "이 파일에 들어 있는 항목 보기"에서 실제 이름을 확인해야 한다. 없으면 솔로킬은 만들 수 없다.
 - [ ] `js/app.js`의 `sampleBanner`는 샘플 데이터를 지운 뒤로 쓰이지 않는다.
 
 ## 작업 기록
@@ -79,3 +77,4 @@
 - 2026-12-19: 스탯 랭킹의 평균 딜량 · 분당 딜량을 DPM 하나로 합치고 서포터로 한 판은 뺌 (`computeStats`의 `nsDmg` · `nsDur`, 개인 전적 KPI도 DPM). 솔로킬 랭킹 추가 (`solo` · `sg`, 리플레이에 항목이 있을 때만 — 항목 이름 미확인).
 - 2026-12-19: 리플레이 결과표 원본 보관 — 사이트가 파일의 결과표(선수 10명의 모든 항목, `readRofl`의 `raw`)를 `/replay`에 같이 보내고 봇이 bank의 `raws` 표(경기 번호별 JSON, 90만 자까지)에 넣는다. 파일 자체는 올리지 않는다 (사용자 결정). `GET /replay/keys?list=1` = 보관된 경기 번호, `GET /replay/keys?gid=<번호>` = 항목 이름과 선수별 값 (닉네임 · 계정 ID 항목 제외, 누구나). 원본이 없는 예전 경기는 같은 파일을 다시 올리면 보관된다. 새 통계를 만들 때는 여기서 항목 이름을 먼저 확인할 것. 봇 배포함.
 - 2026-12-19: 내전(사용자 설정 게임)은 Riot 공식 기록에 없다는 걸 확인함 — 봇의 `GET /replay/riot?gid=<경기 번호>`(전적에 있는 번호만)로 `8510066873` · `8500641082`를 물어보니 경기 · 타임라인 모두 404 (같은 시각 Riot 키는 정상, 건스피 가격 갱신 성공). 그래서 "누가 누구를 죽였는지" · 타임라인은 못 쓰고, 솔로킬은 리플레이 결과표에 합계 항목이 있을 때만 가능. 봇 배포함.
+- 2026-12-20: 보관된 결과표 원본(4판, 항목 307개)으로 항목 이름을 확인함 — `js/rofl.js`가 읽는 이름(소환사 주문 `SUMMONER_SPELL_1/2`, 룬 `KEYSTONE_ID` · `PERK_PRIMARY_STYLE` · `PERK_SUB_STYLE`, 와드 · 포탑 · 스틸 · 핑 등)은 모두 실제 파일에 있다. 솔로킬 항목은 없어서 솔로킬 랭킹 자리를 뺐다 (내전은 Riot 기록에도 없으므로 만들 수 없음). 증강은 `PLAYER_AUGMENT_1`~`6`. 아직 안 쓰는 쓸 만한 항목: `Missions_CreepScoreBy10Minutes`, `Missions_TakedownsBefore15Min`, `Missions_TurretPlatesDestroyed`, `TOTAL_TIME_SPENT_DEAD`, `TIME_CCING_OTHERS`, `TOTAL_DAMAGE_SELF_MITIGATED`, `TOTAL_DAMAGE_DEALT_TO_OBJECTIVES`, `LONGEST_TIME_SPENT_LIVING`.
