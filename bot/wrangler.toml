@@ -29,4 +29,4 @@ new_sqlite_classes = ["Bank"]
 
 # 10분마다 건스피 가격(솔랭 점수)을 새로 받아와요
 [triggers]
-crons = ["*/10 * * * *"]
+crons = ["* * * * *"]

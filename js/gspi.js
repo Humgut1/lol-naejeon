@@ -306,7 +306,7 @@ export function viewAdmin() {
     <div class="chips">${[['mmr', '레이팅'], ['bp', '포인트'], ['price', '건스피 가격'], ['log', '전체 기록']].map(([k, label]) => C.chip(tab === k, 'atab', k, label)).join('')}</div></section>`;
 
   if (tab === 'price') return head + `<section class="card"><div class="row between"><h2>가격 (솔랭 점수)</h2><button class="${C.btn('sm')}" data-act="arefresh">지금 새로 받아오기</button></div>
-    <p class="sub">10분마다 자동으로 받아와요. ${st ? `마지막 확인 ${when(st.ts)} · ${st.ok ? '정상' : '<b class="down">실패</b>'}` : '아직 확인한 적이 없어요'}</p>
+    <p class="sub">1분마다 자동으로 받아와요. ${st ? `마지막 확인 ${when(st.ts)} · ${st.ok ? '정상' : '<b class="down">실패</b>'}` : '아직 확인한 적이 없어요'}</p>
     ${st && !st.ok ? `<p class="small" style="margin-bottom:10px">${Object.entries(st.errors).map(([k, v]) => `${C.esc(tk(k)?.name ?? '전체')}: ${C.esc(v)}`).join('<br>')}</p>` : ''}
     ${TICKERS.map((t) => `<div class="arow"><span>${logo(t)}<b>${t.name}</b><small class="muted">${C.esc(G.state.prices[t.id]?.info ?? '가격 없음')}${liq(t.id) ? ` · 청산까지 ${n(Math.max(0, liq(t.id).left))}점` : ''}</small></span><span class="row"><input class="num" id="ap-${t.id}" type="number" min="0" value="${price(t.id)}"><button class="${C.btn('sm')}" data-act="aprice" data-id="${t.id}">직접 정하기</button></span></div>`).join('')}
     <p class="small muted" style="margin-top:8px">가격을 직접 정하면 그 가격이 새 기준점이 되고, 그 뒤로는 솔랭 점수가 움직인 만큼만 (레버리지 배수로) 바뀌어요.</p>

@@ -90,13 +90,14 @@ export async function checkLive(env, key, now = Date.now()) {
       if (cur.st === 'game' || cur.st === 'wait') await refreshPrices(env); // 앞 게임 결과부터 가격에 넣어요
       cur = { gid: g.gameId, games: await kv('games:' + key) };
     }
+    if (cur.games == null) cur.games = await kv('games:' + key); // 게임 중에는 판수가 아직 그대로라, 비어 있으면 지금 채워도 돼요
     const start = g.gameStartTime || 0; // 로딩 화면에서는 0
     return set({ gid: cur.gid, games: cur.games, st: start && now - start > LIVE.grace ? 'game' : 'early', start, ts: now });
   }
   if (cur.st === 'game' || cur.st === 'wait') {
     await refreshPrices(env);
     const games = await kv('games:' + key), ended = cur.ended ?? now;
-    if ((games != null && games !== cur.games) || now - ended > LIVE.wait) return set({ st: 'open', ts: now });
+    if ((games != null && cur.games != null && games !== cur.games) || now - ended > LIVE.wait) return set({ st: 'open', ts: now });
     return set({ gid: cur.gid, games: cur.games, start: cur.start, st: 'wait', ended, ts: now });
   }
   return set({ st: 'open', ts: now });
@@ -250,11 +251,12 @@ export async function handleGspi(request, env, deps) {
   } catch (e) { return reply(String(e.message).startsWith('GitHub') ? 502 : 400, { error: e.message }); }
 }
 
-// 10분마다: 가격 갱신. 처음 한 번은 지금까지의 경기 포인트를 모두 넣어요.
+// 1분마다: 가격 갱신 · 게임 중 확인 (사용자 결정 2026-12-20). 포인트 챙기기 · 결과표 다시 채우기는 10분에 한 번만.
 const FILL_VER = 2;
-export async function onCron(env, deps) {
+export async function onCron(env, deps, at) {
   if (!hasBank(env)) return;
-  if (!(await bank(env, 'kvGet', { k: 'earnInit4' })).v) {
+  const slow = !at || new Date(at).getUTCMinutes() % 10 === 0;
+  if (!slow) { /* 빠른 갱신만 */ } else if (!(await bank(env, 'kvGet', { k: 'earnInit4' })).v) {
     const all = await deps.loadAll(env);
     await syncEarn(env, all.matches, all.R, { all: true, players: all.players });
     await bank(env, 'kvSet', { k: 'earnInit4', v: Date.now() });
@@ -262,7 +264,7 @@ export async function onCron(env, deps) {
     try { await syncEarn(env, [], {}, { mids: [], players: (await deps.read(env, 'players')).data }); } catch (e) { console.log('시작 포인트 반영 실패', e.message); }
   }
   // 새 통계 항목을 추가하면 FILL_VER 를 올려요. 그러면 보관한 결과표에서 한 번 다시 뽑아 전적에 채워요.
-  if (deps.refill && (await bank(env, 'kvGet', { k: 'rawFill' })).v !== FILL_VER) {
+  if (slow && deps.refill && (await bank(env, 'kvGet', { k: 'rawFill' })).v !== FILL_VER) {
     try { const r = await deps.refill(env); await bank(env, 'kvSet', { k: 'rawFill', v: FILL_VER }); console.log('결과표 다시 채우기', JSON.stringify(r)); } catch (e) { console.log('결과표 다시 채우기 실패', e.message); }
   }
   await refreshPrices(env);

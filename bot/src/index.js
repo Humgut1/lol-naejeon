@@ -568,7 +568,7 @@ function later(i, ctx, first, work) {
 
 /* ---------- 진입점 ---------- */
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(onCron(env, { read, loadAll, refill })); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(onCron(env, { read, loadAll, refill }, event?.scheduledTime)); },
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
     if (path === '/replay/keys' && request.method === 'GET') return rawKeys(request, env);
