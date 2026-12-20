@@ -382,5 +382,20 @@
     "altPuuids": [
       "4b0eb67b-0964-5f17-93f1-23502cdb67cc"
     ]
+  },
+  {
+    "id": "p42",
+    "discordId": "544083614867128320",
+    "name": "심민준",
+    "tier": "에메랄드",
+    "main": "TOP",
+    "sub": "MID",
+    "riotId": "sigalleon#KR1",
+    "champs": [
+      "세트",
+      "오른",
+      "크산테"
+    ],
+    "division": "III"
   }
 ]
