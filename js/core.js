@@ -50,7 +50,8 @@ export function computeStats(players, matches, R, only = null) {
       x.form.push(s.win);
       if (e.k != null) { x.k += e.k; x.d += e.d; x.a += e.a; x.kg++; x.tk += m.teams[s.side].reduce((n, t) => n + (t.k ?? 0), 0); } // tk = 우리 팀 킬 합 (킬 관여율용)
       if (e.dmg != null) { x.dmg += e.dmg; x.dg++; x.taken += e.taken ?? 0; x.heal += e.heal ?? 0; x.cs += e.cs ?? 0; x.gold += e.gold ?? 0; x.vision += e.vision ?? 0; x.dur += m.duration ?? 0;
-        if (e.pos !== 'SUP') { x.nsDmg += e.dmg; x.nsDur += m.duration ?? 0; } // DPM 은 서포터로 한 판을 빼고 계산해요 }
+        if (e.pos !== 'SUP') { x.nsDmg += e.dmg; x.nsDur += m.duration ?? 0; } // DPM 은 서포터로 한 판을 빼고 계산해요
+      }
       if (e.lv != null || e.dbl != null) { // 새 항목이 있는 리플레이
         x.ng++; x.dbl += e.dbl ?? 0; x.tri += e.tri ?? 0; x.quadra += e.quad ?? 0; x.penta += e.penta ?? 0; x.spree = Math.max(x.spree, e.spree ?? 0);
         x.wards += e.wards ?? 0; x.wkill += e.wkill ?? 0; x.cwards += e.cwards ?? 0; x.tdmg += e.tdmg ?? 0; x.towers += e.towers ?? 0; x.steal += e.steal ?? 0;
