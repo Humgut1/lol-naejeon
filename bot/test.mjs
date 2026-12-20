@@ -464,6 +464,28 @@ assert.match(r.data.content, /🥇/);
   pub = await J('/gspi/state'); assert.equal(pub.live.GSPA.st, 'open'); assert.equal(pub.prices.GSPA.price, before + 10 * 20);
   liveGame = { gameId: 78, gameQueueConfigId: 450, gameStartTime: Date.now() - 20 * 60e3 }; // 솔랭이 아닌 게임(칼바람)은 안 막아요
   t = await buyA(); assert.ok(t.holdings.GSPA.sh > 0);
+  // 예약 주문: 정지 중에 넣어 두면 게임이 끝나 가격이 바뀐 뒤 그 새 가격으로 체결돼요
+  const resv = (body) => J('/gspi/trade', { token: tok, body: { reserve: true, ...body } });
+  liveGame = { gameId: 79, gameQueueConfigId: 420, gameStartTime: Date.now() - 6 * 60e3 };
+  const held0 = (await J('/gspi/me', { token: tok })).holdings.GSPA.sh;
+  t = await resv({ ticker: 'GSPA', side: 'buy', qty: 5 }); assert.equal(t.reserved, true); assert.equal(t.orders.filter((o) => o.st === 'wait').length, 1);
+  t = await resv({ ticker: 'GSPA', side: 'buy', qty: 2 }); assert.equal(t.orders.filter((o) => o.st === 'wait').length, 1, '같은 종목 예약은 하나만 (새 걸로 바뀜)');
+  assert.equal(t.holdings.GSPA.sh, held0, '예약만으로는 아무 것도 안 사져요');
+  t = await resv({ ticker: 'GSPAI', side: 'sell', all: true }); assert.equal(t.status, 400); assert.match(t.error, /팔 주식이 없어요/);
+  t = await resv({ ticker: 'GSPAI', side: 'buy', qty: 1 }); const delId = t.orders.find((o) => o.ticker === 'GSPAI').id;
+  t = await J('/gspi/order', { token: tok, body: { del: delId } }); assert.ok(!t.orders.some((o) => o.id === delId), '취소한 예약은 사라져요');
+  t = await J('/gspi/order', { token: tok, body: { del: delId } }); assert.equal(t.status, 400);
+  t = await resv({ ticker: 'GSPC', side: 'buy', qty: 100000 }); assert.equal(t.reserved, true);
+  liveGame = null; wins = 3; rankNow.leaguePoints = 240;
+  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', qty: 1 } }); // 버튼을 누르면 정지가 풀리면서 예약부터 체결돼요
+  pub = await J('/gspi/state'); assert.equal(pub.prices.GSPA.price, before + 10 * 40);
+  let od = t.orders.find((o) => o.ticker === 'GSPA'); assert.equal(od.st, 'done'); assert.equal(od.price, pub.prices.GSPA.price, '게임이 끝난 뒤의 새 가격으로 체결');
+  assert.equal(t.holdings.GSPA.sh, held0 + 2e6 - 1e6);
+  assert.ok(t.ledger.some((l) => l.kind === 'buy' && /예약/.test(l.memo ?? '')));
+  assert.ok(!t.orders.some((o) => o.ticker === 'GSPAI'), '취소한 예약은 체결되지 않아요');
+  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPC', side: 'buy', qty: 1 } });
+  od = t.orders.find((o) => o.ticker === 'GSPC'); assert.equal(od.st, 'fail'); assert.match(od.msg, /BP가 모자라요/);
+  t = await resv({ ticker: 'GSPA', side: 'buy', qty: 1 }); assert.equal(t.reserved, undefined, '정지가 아니면 예약도 바로 체결'); assert.equal(t.holdings.GSPA.sh, held0 + 2e6);
   liveGame = null;
   globalThis.fetch = prevFetch;
 

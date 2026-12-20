@@ -88,7 +88,9 @@ export async function checkLive(env, key, now = Date.now()) {
   if (g && g.gameQueueConfigId === LIVE.queue) {
     if (cur.gid !== g.gameId) {
       if (cur.st === 'game' || cur.st === 'wait') await refreshPrices(env); // 앞 게임 결과부터 가격에 넣어요
-      cur = { gid: g.gameId, games: await kv('games:' + key) };
+      const games = await kv('games:' + key);
+      if ((cur.st === 'game' || cur.st === 'wait') && games != null && cur.games != null && games !== cur.games) await runOrders(env, key); // 앞 게임 결과가 가격에 들어갔으면 예약을 체결해요
+      cur = { gid: g.gameId, games };
     }
     if (cur.games == null) cur.games = await kv('games:' + key); // 게임 중에는 판수가 아직 그대로라, 비어 있으면 지금 채워도 돼요
     const start = g.gameStartTime || 0; // 로딩 화면에서는 0
@@ -97,10 +99,15 @@ export async function checkLive(env, key, now = Date.now()) {
   if (cur.st === 'game' || cur.st === 'wait') {
     await refreshPrices(env);
     const games = await kv('games:' + key), ended = cur.ended ?? now;
-    if ((games != null && cur.games != null && games !== cur.games) || now - ended > LIVE.wait) return set({ st: 'open', ts: now });
+    if ((games != null && cur.games != null && games !== cur.games) || now - ended > LIVE.wait) { await runOrders(env, key); return set({ st: 'open', ts: now }); }
     return set({ gid: cur.gid, games: cur.games, start: cur.start, st: 'wait', ended, ts: now });
   }
   return set({ st: 'open', ts: now });
+}
+// 예약 주문 체결: 거래가 다시 열릴 때 그 계정의 종목(인버스 포함)에 걸린 예약을 새 가격으로 한꺼번에 처리해요.
+async function runOrders(env, key) {
+  try { return await bank(env, 'orderRun', { tickers: TICKERS.filter((t) => (t.of ?? t.id) === key).map((t) => t.id), fee: (await getConfig(env)).fee }); }
+  catch (e) { console.log('예약 체결 실패', key, e.message); }
 }
 const liveKeys = () => TICKERS.filter((t) => !t.inv).map((t) => t.id);
 async function liveAll(env) { return Object.fromEntries(await Promise.all(liveKeys().map(async (k) => [k, (await bank(env, 'kvGet', { k: 'live:' + k })).v ?? { st: 'open' }]))); }
@@ -174,7 +181,7 @@ export async function handleGspi(request, env, deps) {
     const player = async () => (await deps.read(env, 'players')).data.find((p) => p.discordId === uid) ?? null;
     if (path === '/gspi/me') {
       const p = await player();
-      return reply(200, { uid, admin, pid: p?.id ?? null, name: p?.name ?? null, ...(p ? await bank(env, 'me', { pid: p.id }) : { bal: 0, holdings: {}, ledger: [] }) });
+      return reply(200, { uid, admin, pid: p?.id ?? null, name: p?.name ?? null, ...(p ? await bank(env, 'me', { pid: p.id }) : { bal: 0, holdings: {}, ledger: [], orders: [] }) });
     }
     if (request.method !== 'POST') return reply(405, { error: 'POST 만 받아요' });
     const body = await request.json().catch(() => ({}));
@@ -186,12 +193,23 @@ export async function handleGspi(request, env, deps) {
       if (Date.now() < open) return reply(403, { error: `아직 개장 전이에요. ${new Date(open + 9 * 3600e3).toISOString().slice(5, 16).replace('-', '월 ').replace('T', '일 ')} 에 열려요.` });
       // 솔랭 게임 중에는 거래를 멈춰요 (게임 시작 5분까지만 가능). 버튼을 누른 지금 Riot 에 물어봐요.
       const tkr = TICKERS.find((t) => t.id === body.ticker), lv = await checkLive(env, tkr.of ?? tkr.id);
+      // 정지 중에는 예약만 받아요 (reserve). 게임이 끝나 가격이 바뀌면 그 새 가격으로 체결돼요. 정지가 아니면 예약도 바로 체결.
+      if ((lv.st === 'game' || lv.st === 'wait') && body.reserve === true) {
+        const all = body.side === 'sell' && body.all === true, qty = all ? null : num(body.qty, 1, 1e6);
+        if (!all && qty < minSh) return reply(400, { error: `최소 ${minSh}주부터 거래할 수 있어요` });
+        return reply(200, { reserved: true, live: lv, ...(await bank(env, 'orderPut', { pid: p.id, ticker: body.ticker, side: body.side, ...(all ? { all } : { shares: qty * 1e6 }) })) });
+      }
       if (lv.st === 'game') return reply(423, { error: '지금 솔랭 게임 중이라 거래가 멈췄어요. 게임 시작 5분까지만 거래할 수 있고, 게임이 끝나 가격이 바뀌면 다시 열려요.', live: lv });
       if (lv.st === 'wait') return reply(423, { error: '게임이 방금 끝났어요. 가격이 새로 바뀌면 다시 열려요. 잠시 뒤에 다시 해주세요.', live: lv });
       // 1주 단위로만 거래해요 (qty = 몇 주). 팔 때 all 은 가진 걸 전부.
       const all = body.side === 'sell' && body.all === true, qty = all ? null : num(body.qty, 1, 1e6);
       if (!all && qty < minSh) return reply(400, { error: `최소 ${minSh}주부터 거래할 수 있어요` });
       return reply(200, await bank(env, 'trade', { pid: p.id, ticker: body.ticker, side: body.side, ...(all ? { all } : { shares: qty * 1e6 }), fee }));
+    }
+    if (path === '/gspi/order') { // 예약 취소
+      const p = await player();
+      if (!p) return reply(403, { error: '내전 선수로 등록한 사람만 쓸 수 있어요' });
+      return reply(200, await bank(env, 'orderDel', { pid: p.id, id: num(body.del, 1, 1e12) }));
     }
     // 종목토론방: 쓰기는 등록한 선수만, 지우기는 쓴 사람이나 관리자
     if (path === '/gspi/board') {

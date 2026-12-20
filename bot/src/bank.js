@@ -11,6 +11,8 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS ledger_ref ON ledger (ref)',
   'CREATE TABLE IF NOT EXISTS ticks (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, ts INTEGER NOT NULL, price INTEGER NOT NULL, info TEXT)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
+  // 예약 주문: 게임 중(거래 정지)에 넣어 두면 게임이 끝나 가격이 바뀐 뒤 그 새 가격으로 체결돼요. st: wait(대기) · done(체결) · fail(실패) · cancel(취소)
+  'CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, ticker TEXT NOT NULL, side TEXT NOT NULL, shares INTEGER, al INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL, st TEXT NOT NULL, dts INTEGER, price INTEGER, msg TEXT)',
   'CREATE TABLE IF NOT EXISTS raws (gid TEXT PRIMARY KEY, ts INTEGER NOT NULL, json TEXT NOT NULL)',
   // 지각비: 제보 한 건 = 한 줄. status: pending(확인 중) · ok(확정) · waived(봐줌, 0원) · rejected(거절). paid: 냈으면 낸 시각
   `CREATE TABLE IF NOT EXISTS late (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, by TEXT NOT NULL, pid TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT, title TEXT, day TEXT NOT NULL,
@@ -91,8 +93,12 @@ export class Bank {
     for (const k of Object.keys(out)) if (out[k].sh <= 0) delete out[k];
     return out;
   }
+  myOrders(pid) { // 기다리는 예약 전부 + 사흘 안에 끝난 것 10개
+    return [...this.all("SELECT id, ticker, side, shares, al, ts, st, dts, price, msg FROM orders WHERE pid = ? AND st = 'wait' ORDER BY id DESC", pid),
+      ...this.all("SELECT id, ticker, side, shares, al, ts, st, dts, price, msg FROM orders WHERE pid = ? AND st IN ('done', 'fail') AND dts > ? ORDER BY dts DESC, id DESC LIMIT 10", pid, Date.now() - 3 * 86400e3)];
+  }
   op_me({ pid }) {
-    return { bal: this.bal(pid), holdings: this.holdings(pid),
+    return { bal: this.bal(pid), holdings: this.holdings(pid), orders: this.myOrders(pid),
       ledger: this.all('SELECT id, ts, kind, amount, ticker, shares, price, ref, memo FROM ledger WHERE pid = ? ORDER BY ts DESC, id DESC LIMIT 100', pid) };
   }
 
@@ -201,6 +207,37 @@ export class Bank {
       this.run('INSERT INTO ledger (pid, ts, kind, amount, ticker, shares, price, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', pid, now, 'sell', gross - cut, ticker, -s, price, cut ? `수수료 ${cut}` : null);
     } else bad('사기 또는 팔기만 돼요');
     return { price, ...this.op_me({ pid }) };
+  }
+
+  /* ---------- 예약 주문 ---------- */
+  // 한 사람이 한 종목에 예약은 하나만: 새로 넣으면 앞의 것을 바꿔요.
+  op_orderPut({ pid, ticker, side, shares, all }) {
+    if (side !== 'buy' && side !== 'sell') bad('사기 또는 팔기만 돼요');
+    const sh = all ? null : int(shares);
+    if (!all && sh < 1) bad('1주 이상부터 예약할 수 있어요');
+    if (side === 'sell') { const have = this.held(pid, ticker); if (have < 1) bad('팔 주식이 없어요'); if (!all && sh > have) bad('가진 것보다 많이 팔 수 없어요'); }
+    const now = Date.now();
+    this.run("UPDATE orders SET st = 'cancel', dts = ? WHERE pid = ? AND ticker = ? AND st = 'wait'", now, pid, ticker);
+    this.run("INSERT INTO orders (pid, ticker, side, shares, al, ts, st) VALUES (?, ?, ?, ?, ?, ?, 'wait')", pid, ticker, side, sh, all ? 1 : 0, now);
+    return this.op_me({ pid });
+  }
+  op_orderDel({ pid, id }) {
+    const r = this.all("SELECT id FROM orders WHERE id = ? AND pid = ? AND st = 'wait'", int(id), pid)[0];
+    if (!r) bad('취소할 예약이 없어요 (이미 체결됐을 수 있어요)');
+    this.run("UPDATE orders SET st = 'cancel', dts = ? WHERE id = ?", Date.now(), r.id);
+    return this.op_me({ pid });
+  }
+  // 거래가 다시 열릴 때: 그 종목들의 예약을 넣은 순서대로 지금 가격에 체결해요. 안 되는 건(BP 부족 등) 이유를 적어 둬요.
+  op_orderRun({ tickers = [], fee = 0 }) {
+    let done = 0, fail = 0;
+    for (const ticker of tickers) for (const o of this.all("SELECT * FROM orders WHERE ticker = ? AND st = 'wait' ORDER BY id", ticker)) {
+      try {
+        const r = this.op_trade({ pid: o.pid, ticker, side: o.side, ...(o.al ? { all: true } : { shares: o.shares }), fee });
+        this.run("UPDATE ledger SET memo = COALESCE('예약 · ' || memo, '예약') WHERE id = (SELECT MAX(id) FROM ledger WHERE pid = ?)", o.pid);
+        this.run("UPDATE orders SET st = 'done', dts = ?, price = ? WHERE id = ?", Date.now(), r.price, o.id); done++;
+      } catch (e) { this.run("UPDATE orders SET st = 'fail', dts = ?, msg = ? WHERE id = ?", Date.now(), e.message, o.id); fail++; }
+    }
+    return { done, fail };
   }
 
   /* ---------- 포인트 지급 ---------- */

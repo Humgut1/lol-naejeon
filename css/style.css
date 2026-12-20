@@ -559,3 +559,9 @@ button.atier { border: 0; background: none; text-align: left; align-items: flex-
 .glive { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; vertical-align: 1px; color: #b7791f; background: color-mix(in srgb, #f5a623 18%, transparent); }
 .glive.stop { color: #f04452; background: color-mix(in srgb, #f04452 12%, transparent); }
 .glv { color: #b7791f; background: color-mix(in srgb, #f5a623 14%, transparent); } .glv.stop { color: #f04452; background: color-mix(in srgb, #f04452 10%, transparent); }
+
+/* 건스피 예약 주문 */
+.gord { margin-top: 12px; display: grid; gap: 6px; }
+.gor { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--layer); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+.gor small { display: block; color: var(--fg-sub); font-size: 12px; margin-top: 2px; }
+.gor.fail b { color: #f04452; }

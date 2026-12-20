@@ -102,10 +102,10 @@ function live(id) {
   const l = G.state?.live?.[tk(id)?.of ?? id], grace = G.state?.grace ?? 3e5;
   if (!l || !l.st || l.st === 'open') return null;
   if (l.st === 'early') { const until = l.start ? l.start + grace : 0;
-    if (until && Date.now() > until) return { stop: true, tag: '🔴 게임 중', text: '🔴 솔랭 게임 중이라 거래가 멈췄어요. 게임이 끝나 가격이 바뀌면 다시 열려요.' };
+    if (until && Date.now() > until) return { stop: true, tag: '🔴 게임 중', text: '🔴 솔랭 게임 중이라 거래가 멈췄어요. 게임이 끝나 가격이 바뀌면 다시 열려요. 그동안은 예약만 할 수 있어요.' };
     return { stop: false, tag: '🟡 게임 시작', text: `🟡 솔랭 게임이 시작됐어요. ${until ? new Date(until).toTimeString().slice(0, 5) + '까지만' : '시작 5분까지만'} 거래할 수 있어요.` }; }
   if (l.st === 'wait') return { stop: true, tag: '⏳ 갱신 대기', text: '⏳ 게임이 방금 끝났어요. 가격이 새로 바뀌면 거래가 다시 열려요.' };
-  return { stop: true, tag: '🔴 게임 중', text: '🔴 솔랭 게임 중이라 거래가 멈췄어요. 게임이 끝나 가격이 바뀌면 다시 열려요.' };
+  return { stop: true, tag: '🔴 게임 중', text: '🔴 솔랭 게임 중이라 거래가 멈췄어요. 게임이 끝나 가격이 바뀌면 다시 열려요. 그동안은 예약만 할 수 있어요.' };
 }
 
 /* ---------- 차트 (계단식 선 그래프) ---------- */
@@ -199,12 +199,24 @@ function viewTicker(id) {
     ${liq(id) ? `<p class="gliq small num">${liq(id).inv ? '인버스 · ' : ''}레버리지 <b>${liq(id).lev}배</b> · 솔랭 점수가 <b>${n(Math.max(0, liq(id).left))}점</b> 더 ${liq(id).inv ? '오르면' : '떨어지면'} 청산 (지금 ${n(liq(id).now)}점 → ${n(liq(id).at)}점)</p>` : ''}
     <div class="chips gr">${Object.entries(RANGES).map(([k, [label]]) => C.chip(G.range === k, 'grange', k, label)).join('')}</div>
     ${live(id) ? `<p class="gliq glv small ${live(id).stop ? 'stop' : ''}">${live(id).text}</p>` : ''}
-    ${G.me?.pid ? `<div class="gbtns"><button class="gbuy" data-act="gbuy" data-id="${id}" ${p?.price && !live(id)?.stop ? '' : 'disabled'}>사기</button><button class="gsell" data-act="gsell" data-id="${id}" ${h && !live(id)?.stop ? '' : 'disabled'}>팔기</button></div>
+    ${G.me?.pid ? `<div class="gbtns"><button class="gbuy" data-act="gbuy" data-id="${id}" ${p?.price ? '' : 'disabled'}>${live(id)?.stop ? '예약 사기' : '사기'}</button><button class="gsell" data-act="gsell" data-id="${id}" ${h ? '' : 'disabled'}>${live(id)?.stop ? '예약 팔기' : '팔기'}</button></div>
+      ${live(id)?.stop ? '<p class="small muted" style="margin-top:8px">예약해 두면 게임이 끝나 가격이 바뀐 뒤 <b>그 새 가격</b>으로 자동으로 사고팔아요.</p>' : ''}${orders(id)}
       <p class="small muted" style="margin-top:8px">쓸 수 있는 BP <b class="num">${n(G.me.bal)}</b>${isOpen() ? '' : ` · ${openText()} 개장`}</p>` : `<div class="ghero" style="margin-top:14px"><span class="small muted">거래하려면 로그인해 주세요</span>${G.me ? '' : loginBtn()}</div>`}
   </section>
   ${h ? `<section class="card"><h2>내 주식</h2><div class="gsplit num" style="margin-top:8px"><span>가진 수량 <b>${sh(h.sh)}주</b></span><span>지금 가치 <b>${n(val)}</b></span><span>산 금액 <b>${n(h.cost)}</b></span><span>손익 <b class="${tone(val - h.cost)}">${sign(val - h.cost)} (${h.cost ? (((val - h.cost) / h.cost) * 100).toFixed(1) : '0.0'}%)</b></span></div></section>` : ''}
   ${board(id)}
   <section class="card"><h2>최근 거래</h2>${trades.length ? trades.map((r) => ledgerRow(r, true)).join('') : '<p class="empty">아직 거래가 없어요</p>'}</section>`;
+}
+
+// 내 예약: 기다리는 것(취소 가능)과 최근에 끝난 것
+function orders(id) {
+  const list = (G.me?.orders ?? []).filter((o) => o.ticker === id);
+  if (!list.length) return '';
+  const what = (o) => `${o.side === 'buy' ? '사기' : '팔기'} ${o.al ? '전부' : sh(o.shares) + '주'}`;
+  return `<div class="gord">${list.map((o) => o.st === 'wait'
+    ? `<div class="gor"><span>⏰ <b>예약 ${what(o)}</b><small>게임이 끝나면 새 가격으로 체결돼요</small></span><button class="${C.btn('neutralWeak', 'small')}" data-act="gocancel" data-id="${o.id}">취소</button></div>`
+    : o.st === 'done' ? `<div class="gor done"><span>✅ <b>예약 ${what(o)} 체결</b><small class="num">1주 ${n(o.price)} BP · ${when(o.dts)}</small></span></div>`
+    : `<div class="gor fail"><span>❌ <b>예약 ${what(o)} 실패</b><small>${C.esc(o.msg ?? '')} · ${when(o.dts)}</small></span></div>`).join('')}</div>`;
 }
 
 /* ---------- 종목토론방 ---------- */
@@ -261,13 +273,14 @@ function maxQty() {
   return q;
 }
 function tradeSheet() {
-  const { id, side } = G.trade, t = tk(id), p = price(id), h = G.me.holdings[id], max = maxQty(), min = cfgNow().minSh;
-  return `<h2>${t.name} ${side === 'buy' ? '사기' : '팔기'}</h2>
+  const { id, side, reserve } = G.trade, t = tk(id), p = price(id), h = G.me.holdings[id], max = maxQty(), min = cfgNow().minSh;
+  return `<h2>${t.name} ${reserve ? '예약 ' : ''}${side === 'buy' ? '사기' : '팔기'}</h2>
+    ${reserve ? '<p class="gliq glv small" style="margin:8px 0 0;text-align:left">⏰ 지금은 게임 중이라 예약만 돼요. 게임이 끝나 가격이 바뀌면 <b>그 새 가격</b>으로 체결돼요 (아래 금액은 지금 가격 기준이라 달라질 수 있어요). 그때 BP가 모자라면 예약은 실패해요.</p>' : ''}
     <p class="small muted" style="margin-top:4px">1주 <b class="num">${n(p)} BP</b> · ${side === 'buy' ? `쓸 수 있는 BP ${n(G.me.bal)} (최대 ${n(max)}주)` : `가진 주식 ${sh(h?.sh ?? 0)}주`}</p>
     <label class="gin"><input id="gamt" class="num" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="몇 주 ${side === 'buy' ? '살까요' : '팔까요'}?" autocomplete="off"><span>주</span></label>
     <div class="chips">${[1, 5, 10].map((k) => `<button class="gq" data-act="gadd" data-id="${k}">+${k}주</button>`).join('')}<button class="gq" data-act="gadd" data-id="max">${side === 'buy' ? '최대' : '전부'}</button></div>
     <p class="small muted num" id="gest" style="margin:10px 0 14px">최소 ${min}주부터, 1주 단위로 거래해요</p>
-    <button class="${side === 'buy' ? 'gbuy' : 'gsell'} wide" data-act="gsend" id="gsend">${side === 'buy' ? '사기' : '팔기'}</button>`;
+    <button class="${side === 'buy' ? 'gbuy' : 'gsell'} wide" data-act="gsend" id="gsend">${reserve ? '예약 ' : ''}${side === 'buy' ? '사기' : '팔기'}</button>`;
 }
 function estimate() {
   const el = C.$('#gamt'), out = C.$('#gest');
@@ -279,16 +292,16 @@ function estimate() {
 }
 function openTrade(id, side) {
   if (!isOpen()) { C.toast(`아직 개장 전이에요. ${openText()}에 열려요`); return false; }
-  G.trade = { id, side, all: false }; C.$('#sheet-content').innerHTML = tradeSheet(); C.$('#sheet').hidden = false; C.$('#gamt').focus(); return false;
+  G.trade = { id, side, all: false, reserve: !!live(id)?.stop }; C.$('#sheet-content').innerHTML = tradeSheet(); C.$('#sheet').hidden = false; C.$('#gamt').focus(); return false;
 }
 async function sendTrade() {
-  const q = Math.floor(+C.$('#gamt').value || 0), { id, side, all } = G.trade;
+  const q = Math.floor(+C.$('#gamt').value || 0), { id, side, all, reserve } = G.trade;
   if (!(side === 'sell' && all) && q < cfgNow().minSh) { C.toast(`최소 ${cfgNow().minSh}주부터 거래할 수 있어요`); return; }
   if (G.busy) return; G.busy = true; C.$('#gsend').disabled = true;
   try {
-    const r = await call('/gspi/trade', { ticker: id, side, ...(side === 'sell' && all ? { all: true } : { qty: q }) });
-    Object.assign(G.me, { bal: r.bal, holdings: r.holdings, ledger: r.ledger });
-    C.$('#sheet').hidden = true; C.toast(side === 'buy' ? '샀어요!' : '팔았어요!');
+    const r = await call('/gspi/trade', { ticker: id, side, ...(reserve ? { reserve: true } : {}), ...(side === 'sell' && all ? { all: true } : { qty: q }) });
+    Object.assign(G.me, { bal: r.bal, holdings: r.holdings, ledger: r.ledger, orders: r.orders ?? [] });
+    C.$('#sheet').hidden = true; C.toast(r.reserved ? '예약했어요! 게임이 끝나면 새 가격으로 체결돼요' : side === 'buy' ? '샀어요!' : '팔았어요!');
     await load(true);
   } catch (e) { C.toast(e.message); if (C.$('#gsend')) C.$('#gsend').disabled = false; }
   G.busy = false;
@@ -393,6 +406,7 @@ export const ACT = {
   gadd: (k) => { const el = C.$('#gamt'), max = maxQty(); el.value = k === 'max' ? max : Math.min(Math.max(max, 1), Math.floor(+el.value || 0) + +k);
     G.trade.all = G.trade.side === 'sell' && k === 'max'; estimate(); return false; },
   gsend: () => { sendTrade(); return false; },
+  gocancel: (id) => { call('/gspi/order', { del: +id }).then((r) => { G.me.orders = r.orders ?? []; C.toast('예약을 취소했어요'); return load(true); }).catch((e) => C.toast(e.message)).finally(() => C.render()); return false; },
   bsend: (id) => { sendPost(id); return false; },
   bdel: (key) => { delPost(key); return false; },
   bfresh: (id) => { loadBoard(id, true); return false; },
