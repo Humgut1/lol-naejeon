@@ -33,7 +33,7 @@ export function computeStats(players, matches, R, only = null) {
   const st = {};
   for (const p of players) {
     st[p.id] = { g: 0, w: 0, k: 0, d: 0, a: 0, kg: 0, pos: {}, champ: {}, duo: {}, form: [], dmg: 0, dg: 0, taken: 0, heal: 0, cs: 0, gold: 0, vision: 0, dur: 0, tk: 0, mvp: { dmg: 0, tank: 0, care: 0 }, quadra: 0, penta: 0,
-      ng: 0, dbl: 0, tri: 0, spree: 0, wards: 0, wkill: 0, cwards: 0, tdmg: 0, towers: 0, steal: 0, lvgap: 0, nsDmg: 0, nsDur: 0, dead: 0, plate: 0, early: 0, xg: 0, png: 0, pingAll: 0, pings: {}, // ng = 새 항목이 있는 경기 수, png = 핑 기록이 있는 경기 수
+      ng: 0, dbl: 0, tri: 0, spree: 0, wards: 0, wkill: 0, cwards: 0, tdmg: 0, towers: 0, steal: 0, lvgap: 0, nsDmg: 0, nsDur: 0, lane: 0, lg: 0, dead: 0, plate: 0, early: 0, xg: 0, png: 0, pingAll: 0, pings: {}, // ng = 새 항목이 있는 경기 수, png = 핑 기록이 있는 경기 수
       score: tierScore(p), pg: { sr: { g: 0, w: 0 }, aram: { g: 0, w: 0 } } };
   }
   const bump = (o, key, win) => { const x = (o[key] ??= { g: 0, w: 0 }); x.g++; if (win) x.w++; };
@@ -53,6 +53,7 @@ export function computeStats(players, matches, R, only = null) {
         if (e.pos !== 'SUP') { x.nsDmg += e.dmg; x.nsDur += m.duration ?? 0; } // DPM 은 서포터로 한 판을 빼고 계산해요
       }
       if (e.dead != null) { x.dead += e.dead; x.plate += e.plate ?? 0; x.early += e.early ?? 0; x.xg++; } // xg = 죽어 있던 시간 · 포탑 방패 골드 · 15분 전 킬 관여가 있는 경기 수
+      { const ls = laneScore(m, s.side, e); if (ls != null) { x.lane += ls; x.lg++; } } // 라딸왕 (라인전 점수)
       if (e.lv != null || e.dbl != null) { // 새 항목이 있는 리플레이
         x.ng++; x.dbl += e.dbl ?? 0; x.tri += e.tri ?? 0; x.quadra += e.quad ?? 0; x.penta += e.penta ?? 0; x.spree = Math.max(x.spree, e.spree ?? 0);
         x.wards += e.wards ?? 0; x.wkill += e.wkill ?? 0; x.cwards += e.cwards ?? 0; x.tdmg += e.tdmg ?? 0; x.towers += e.towers ?? 0; x.steal += e.steal ?? 0;
@@ -65,6 +66,22 @@ export function computeStats(players, matches, R, only = null) {
     }
   }
   return st;
+}
+
+// 라인전 점수 (라딸왕). 맞라인 상대와 견줘 내가 가져간 몫을 0~100 으로 낸다 (50 = 비김).
+// CS 35 · 포탑 방패 골드 30 · 15분 전 킬 관여 20 · 포탑 피해 15. 서포터는 CS 를 빼고 나머지로만 계산한다.
+export const LANE_W = { cs: 35, plate: 30, early: 20, tdmg: 15 };
+export function laneScore(m, side, e) {
+  if (!e.pos || e.plate == null) return null;
+  const o = m.teams[side === 'blue' ? 'red' : 'blue'].find((t) => t.pos === e.pos);
+  if (!o || o.plate == null) return null;
+  let sum = 0, w = 0;
+  for (const [k, wt] of Object.entries(LANE_W)) {
+    if (k === 'cs' && e.pos === 'SUP') continue;
+    const a = e[k] ?? 0, b = o[k] ?? 0;
+    sum += wt * (a + b > 0 ? a / (a + b) : 0.5); w += wt;
+  }
+  return (100 * sum) / w;
 }
 
 // 맞라인(상대 팀 같은 포지션)과의 레벨 차이. 포지션이나 레벨 기록이 없으면 0.
