@@ -182,10 +182,19 @@
   },
   {
     "id": "p28",
-    "name": "D0NG K",
+    "name": "이동욱",
     "riotId": "D0NG K#KR1",
-    "guest": true,
-    "rpuuid": "55fe48cc-b4f1-5273-9354-71d7a3f44193"
+    "rpuuid": "55fe48cc-b4f1-5273-9354-71d7a3f44193",
+    "discordId": "341050046474747904",
+    "tier": "다이아",
+    "main": "MID",
+    "sub": "JGL",
+    "champs": [
+      "이즈리얼",
+      "리 신",
+      "아리"
+    ],
+    "division": "IV"
   },
   {
     "id": "p29",
