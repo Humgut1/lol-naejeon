@@ -140,7 +140,7 @@ function hover(ev) {
 }
 
 /* ---------- 화면: 건스피 ---------- */
-const logo = (t) => `<span class="glogo ${t.of ?? t.id}${t.inv ? ' inv' : ''}">${t.ch ?? (t.of ?? t.id).slice(-1)}</span>`;
+const logo = (t) => `<span class="glogo ${t.of ?? t.id}${t.inv ? ' inv' : ''}${t.img ? ' pic' : ''}"${t.img ? ` style="background-image:url(${t.img})"` : ''}>${t.img ? '' : t.ch ?? (t.of ?? t.id).slice(-1)}</span>`;
 const loginBtn = () => (G.state?.login === false ? '<span class="small muted">디스코드 로그인은 준비 중이에요</span>' : `<a class="${C.btn('primary')}" href="${C.BOT}/auth/login">디스코드로 로그인</a>`);
 
 function myCard() {

@@ -261,8 +261,8 @@ export const TICKERS = [
   { id: 'GSPC', name: '건스피 C', riotId: '외쳐킹건호#KR1' },
   { id: 'GSPAI', name: '건스피 A 인버스', riotId: '건생마#KR1', inv: true, of: 'GSPA' },
   { id: 'GSPCI', name: '건스피 C 인버스', riotId: '외쳐킹건호#KR1', inv: true, of: 'GSPC' },
-  { id: 'HSP', name: '헌스피', riotId: 'Laйer game#KR1', ch: '헌' }, // 이승헌 (사용자 요청 2026-12-20). ch = 동그라미 안 글자
-  { id: 'HSPI', name: '헌스피 인버스', riotId: 'Laйer game#KR1', inv: true, of: 'HSP', ch: '헌' },
+  { id: 'HSP', name: '헌스피', riotId: 'Laйer game#KR1', ch: '헌', img: 'img/hsp.jpg' }, // 이승헌 (사용자 요청 2026-12-20). img = 동그라미 로고 사진 (없으면 글자 ch)
+  { id: 'HSPI', name: '헌스피 인버스', riotId: 'Laйer game#KR1', inv: true, of: 'HSP', ch: '헌', img: 'img/hsp.jpg' },
 ];
 const RANK_TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND'];
 export const RANK_KO = { IRON: '아이언', BRONZE: '브론즈', SILVER: '실버', GOLD: '골드', PLATINUM: '플래티넘', EMERALD: '에메랄드', DIAMOND: '다이아', MASTER: '마스터', GRANDMASTER: '그랜드마스터', CHALLENGER: '챌린저' };

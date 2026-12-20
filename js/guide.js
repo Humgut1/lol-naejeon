@@ -74,7 +74,7 @@ export function view(C) {
   <section class="card gd" id="gd-gspi"><h2>📈 6. 건스피 — BP로 하는 모의 투자</h2>
     <p class="sub">두 사람의 솔로 랭크가 곧 주가예요. ${open}.</p>
     <div class="glist">${TICKERS.map((t) => { const p = C.state?.prices?.[t.id];
-      return `<a class="grow" href="#/gspi/${t.id}"><span class="glogo ${t.of ?? t.id}${t.inv ? ' inv' : ''}">${t.ch ?? (t.of ?? t.id).slice(-1)}</span><span class="gname"><b>${t.name}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) + ' BP' : '-'}</b><small>지금 가격</small></span></a>`; }).join('')}</div>
+      return `<a class="grow" href="#/gspi/${t.id}"><span class="glogo ${t.of ?? t.id}${t.inv ? ' inv' : ''}${t.img ? ' pic' : ''}"${t.img ? ` style="background-image:url(${t.img})"` : ''}>${t.img ? '' : t.ch ?? (t.of ?? t.id).slice(-1)}</span><span class="gname"><b>${t.name}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) + ' BP' : '-'}</b><small>지금 가격</small></span></a>`; }).join('')}</div>
     <ol class="gd-steps">
       ${step(1, '로그인', '<p>건스피 탭에서 <b>디스코드로 로그인</b>. 한 번 하면 그 브라우저에서 30일 동안 유지돼요.</p>')}
       ${step(2, '사고팔기', `<p>종목을 눌러 <b>사기 / 팔기</b>. 최소 ${cfg.minSh}주, 1주 단위로 24시간 언제든 거래해요.</p>`)}
