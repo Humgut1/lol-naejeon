@@ -76,6 +76,14 @@ async function loadChampions() {
       for (const t of ru) { S.rune[t.id] = `${dd}/cdn/img/${t.icon}`; for (const slot of t.slots) for (const r of slot.runes) S.rune[r.id] = `${dd}/cdn/img/${r.icon}`; }
       render();
     }).catch(() => {});
+    // 증바람 증강 이름 · 그림 (증강이 저장된 경기가 있을 때만 받아요)
+    if (S.matches.some((m) => [...(m.teams?.blue ?? []), ...(m.teams?.red ?? [])].some((e) => e.augs))) {
+      fetch(CD + '/ko_kr/v1/cherry-augments.json').then((r) => r.json()).then((list) => {
+        S.aug = Object.fromEntries(list.map((x) => [x.id, { n: x.nameTRA, r: (x.rarity ?? '').slice(1).toLowerCase(),
+          i: CD + '/default/' + String(x.augmentSmallIconPath ?? '').replace('/lol-game-data/assets/', '').toLowerCase() }]));
+        render();
+      }).catch(() => {});
+    }
   } catch { /* 아이콘 없이 계속 */ }
 }
 const champIcon = (name) => (S.champ?.[name] ? '<img class="cicon" src="' + S.champ[name] + '" alt="" loading="lazy">' : '');
@@ -279,7 +287,10 @@ const SPREE = [[8, '전설'], [7, '화신'], [6, '지배자'], [5, '저지불가
 const spreeName = (n) => SPREE.find(([min]) => (n ?? 0) >= min)?.[1];
 // 빌드: 아이템 7칸(마지막은 장신구), 소환사 주문 2개 + 핵심 룬 + 보조 룬 계열
 const pic = (cls, src) => (src ? `<img class="${cls}" src="${src}" alt="" loading="lazy">` : `<span class="${cls} none"></span>`);
-const buildIcons = (e) => (e.items ? `<span class="items">${e.items.map((id, i) => pic(i === 6 ? 'it tr' : 'it', id && S.ver ? `${S.dd}/cdn/${S.ver}/img/item/${id}.png` : '')).join('')}</span>` : '');
+const CD = 'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global';
+const augIcons = (e) => (e.augs?.some(Boolean) ? `<span class="augs">${e.augs.filter(Boolean).map((id) => { const a = S.aug?.[id];
+  return a ? `<img class="ag ${a.r}" src="${a.i}" alt="${esc(a.n)}" title="${esc(a.n)}" loading="lazy">` : `<span class="ag none" title="증강 ${id}"></span>`; }).join('')}</span>` : '');
+const buildIcons = (e) => (e.items ? `<span class="items">${e.items.map((id, i) => pic(i === 6 ? 'it tr' : 'it', id && S.ver ? `${S.dd}/cdn/${S.ver}/img/item/${id}.png` : '')).join('')}</span>` : '') + augIcons(e);
 const miniIcons = (e) => (e.spells || e.runes ? `<span class="mini4">${pic('mi', S.spell?.[e.spells?.[0]])}${pic('mi rn', S.rune?.[e.runes?.[0]])}${pic('mi', S.spell?.[e.spells?.[1]])}${pic('mi rn', S.rune?.[e.runes?.[2]])}</span>` : '');
 // 한 경기에서 선수 이름 옆에 붙는 표시: 딜량·탱킹·케어 1등, 멀티킬, 연속 킬, 맞라인 레벨 차이(4 이상), 스틸
 function entryTags(m, side, e, best = mvp(m)) {
