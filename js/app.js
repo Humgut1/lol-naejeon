@@ -679,6 +679,7 @@ function viewVs(a, b) {
   const games = [], same = { g: 0, w: 0 };
   for (const m of allMatches().reverse()) {
     const find = (id) => { for (const side of ['blue', 'red']) { const e = m.teams[side].find((t) => t.player === id); if (e) return { e, side }; } return null; };
+    if (S.R[m.ruleset]?.pool !== 'sr') continue; // 매치업은 협곡 내전만 (사용자 결정 2026-12-20)
     const x = find(a), y = find(b);
     if (!x || !y) continue;
     if (x.side === y.side) { same.g++; if (m.winner === x.side) same.w++; continue; }
@@ -695,19 +696,22 @@ function viewVs(a, b) {
   const sa = agg('x', 'sx'), sb = agg('y', 'sy'), int = (v) => Math.round(v).toLocaleString(), f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
   const ROWS = [
     ['KDA', (o) => (o.k + o.a) / Math.max(1, o.d), f2], ['평균 킬', (o) => o.k / o.n, f1], ['평균 데스', (o) => o.d / o.n, f1, true], ['평균 어시', (o) => o.a / o.n, f1],
-    ['킬 관여율', (o) => (o.tk ? ((o.k + o.a) / o.tk) * 100 : 0), (v) => Math.round(v) + '%'], ['DPM (분당 딜량)', (o) => o.dmg / Math.max(1, o.min), int], ['평균 받은 피해', (o) => o.taken / o.n, int],
-    ['분당 CS', (o) => o.cs / Math.max(1, o.min), f1], ['분당 골드', (o) => o.gold / Math.max(1, o.min), int], ['골드당 딜량 (DPG)', (o) => (o.gold ? o.dmg / o.gold : 0), f2], ['평균 시야 점수', (o) => o.vision / o.n, f1],
+    ['킬 관여율', (o) => (o.tk ? ((o.k + o.a) / o.tk) * 100 : 0), (v) => Math.round(v) + '%'], ['DPM', (o) => o.dmg / Math.max(1, o.min), int], ['평균 받은 피해', (o) => o.taken / o.n, int],
+    ['분당 CS', (o) => o.cs / Math.max(1, o.min), f1], ['분당 골드', (o) => o.gold / Math.max(1, o.min), int], ['DPG (골드당 딜)', (o) => (o.gold ? o.dmg / o.gold : 0), f2], ['평균 시야 점수', (o) => o.vision / o.n, f1],
   ];
   const cmp = sa.n ? ROWS.map(([label, get, fmt, low]) => { const va = get(sa), vb = get(sb), up = low ? va < vb : va > vb, dn = low ? vb < va : vb > va;
-    return `<div class="vsrow"><b class="num ${up ? 'hi' : ''}">${fmt(va)}</b><span>${label}</span><b class="num ${dn ? 'hi' : ''}">${fmt(vb)}</b></div>`; }).join('') : '';
+    const mx = Math.max(va, vb, 1e-9), bar = (v, on, cls) => `<span class="vbar ${cls} ${on ? 'on' : ''}"><i style="width:${Math.max(3, Math.round((v / mx) * 100))}%"></i></span>`;
+    return `<div class="vsrow"><b class="num ${up ? 'hi' : ''}">${fmt(va)}</b>${bar(va, up, 'a')}<span>${label}</span>${bar(vb, dn, 'b')}<b class="num ${dn ? 'hi' : ''}">${fmt(vb)}</b></div>`; }).join('') : '';
+  const wins = sa.n ? ROWS.reduce((n, [, get, , low]) => { const va = get(sa), vb = get(sb); return [n[0] + ((low ? va < vb : va > vb) ? 1 : 0), n[1] + ((low ? vb < va : vb > va) ? 1 : 0)]; }, [0, 0]) : [0, 0];
   const who = (p, cls = '') => `<button class="vs-p ${cls}" data-act="player" data-id="${p.id}">${avatar(p, 56)}<b>${esc(p.name)}</b></button>`;
   return `${searchBox()}
-  <section class="card vs">
-    <div class="vs-top">${who(A)}<div class="vs-sc"><b class="num">${w} : ${g - w}</b><small>${g ? `적으로 ${g}판 · ${esc(A.name)} 승률 ${pct(w, g)}%` : '적으로 만난 판이 없어요'}</small></div>${who(B)}</div>
+  <section class="card vsc">
+    <div class="vs-top">${who(A)}<div class="vs-sc"><b class="num">${w} : ${g - w}</b><small>${g ? `협곡에서 적으로 ${g}판 · ${esc(A.name)} 승률 ${pct(w, g)}%` : '협곡에서 적으로 만난 판이 없어요'}</small></div>${who(B)}</div>
     ${g ? `<div class="vs-bar"><i style="width:${pct(w, g)}%"></i></div>` : ''}
     <p class="row small" style="gap:6px;margin-top:12px;justify-content:center">${lane.length ? badge(`맞라인 ${lane.length}판 · ${lw}승 ${lane.length - lw}패`, 'blue') : ''}${same.g ? badge(`같은 팀 ${same.g}판 · ${same.w}승 ${same.g - same.w}패`, 'green') : ''}</p>
   </section>
-  ${cmp ? `<section class="card"><h2>적으로 만난 판의 평균</h2><p class="small muted">${sa.n}판 기준 · 더 좋은 쪽이 굵게 표시돼요</p><div class="vs-cmp">${cmp}</div></section>` : ''}
+  ${cmp ? `<section class="card vs-card"><h2>적으로 만난 판의 평균</h2><p class="small muted">${sa.n}판 기준 · 막대가 길고 색이 있는 쪽이 앞서요</p>
+    <div class="vs-cmp"><div class="vs-head"><span class="a">${avatar(A, 28)}<b>${esc(A.name)}</b><em class="num">${wins[0]}개 우세</em></span><span class="b"><em class="num">${wins[1]}개 우세</em><b>${esc(B.name)}</b>${avatar(B, 28)}</span></div>${cmp}</div></section>` : ''}
   ${g ? `<h3 class="day">적으로 만난 경기 <span>${g}판</span></h3>${games.map((r, i) => `<p class="vs-res small"><b class="${r.win ? 'w' : 'l'}">${esc(r.win ? A.name : B.name)} 승</b> · ${fmtDate(r.m.date)}${r.x.pos && r.x.pos === r.y.pos ? ` · ${POS_KO[r.x.pos]} 맞라인` : ''} · ${esc(r.x.champion ?? '')} vs ${esc(r.y.champion ?? '')}</p>${matchCard(r.m, false, i < 2)}`).join('')}` : ''}`;
 }
 
