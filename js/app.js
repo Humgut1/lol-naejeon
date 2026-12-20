@@ -519,7 +519,7 @@ const STATS = [
   ['🌾', '분당 CS', (x) => per(x.cs, x.dur / 60), f1],
   ['💰', '분당 골드', (x) => per(x.gold, x.dur / 60), int],
   ['🌅', '15분 전 킬 관여 (판당 평균)', (x) => per(x.early, x.xg), f1, false, true],
-  ['🥊', '라딸왕 (라인전 점수 · 맞라인과 비교, 50 = 비김)', (x) => per(x.lane, x.lg), f1, false, true],
+  ['🥊', '라딸왕 (라인전 점수 · 맞라인과 비교, 50 = 비김 · 서폿 제외)', (x) => per(x.lane, x.lg), f1, false, true],
   ['⛏️', '채굴왕 (판당 포탑 방패 골드)', (x) => per(x.plate, x.xg), int, false, true],
   ['⚰️', '죽어 있던 시간 (판당 평균)', (x) => per(x.dead, x.xg), (v) => `${Math.floor(v / 60)}분 ${Math.round(v % 60)}초`, false, true],
   ['🆙', '맞라인 최대 레벨 차이', (x) => x.lvgap, (v) => v + '레벨', false, true],

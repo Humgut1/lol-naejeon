@@ -69,15 +69,14 @@ export function computeStats(players, matches, R, only = null) {
 }
 
 // 라인전 점수 (라딸왕). 맞라인 상대와 견줘 내가 가져간 몫을 0~100 으로 낸다 (50 = 비김).
-// CS 35 · 포탑 방패 골드 30 · 15분 전 킬 관여 20 · 포탑 피해 15. 서포터는 CS 를 빼고 나머지로만 계산한다.
+// CS 35 · 포탑 방패 골드 30 · 15분 전 킬 관여 20 · 포탑 피해 15. 서포터로 한 판은 넣지 않는다.
 export const LANE_W = { cs: 35, plate: 30, early: 20, tdmg: 15 };
 export function laneScore(m, side, e) {
-  if (!e.pos || e.plate == null) return null;
+  if (!e.pos || e.pos === 'SUP' || e.plate == null) return null;
   const o = m.teams[side === 'blue' ? 'red' : 'blue'].find((t) => t.pos === e.pos);
   if (!o || o.plate == null) return null;
   let sum = 0, w = 0;
   for (const [k, wt] of Object.entries(LANE_W)) {
-    if (k === 'cs' && e.pos === 'SUP') continue;
     const a = e[k] ?? 0, b = o[k] ?? 0;
     sum += wt * (a + b > 0 ? a / (a + b) : 0.5); w += wt;
   }
