@@ -213,9 +213,11 @@ function orders(id) {
   const list = (G.me?.orders ?? []).filter((o) => o.ticker === id);
   if (!list.length) return '';
   const what = (o) => `${o.side === 'buy' ? '사기' : '팔기'} ${o.al ? '전부' : sh(o.shares) + '주'}`;
+  const cond = (o) => (o.cmp ? `1주 ${n(o.lim)} BP ${o.cmp === 'ge' ? '이상' : '이하'}일 때만` : '');
   return `<div class="gord">${list.map((o) => o.st === 'wait'
-    ? `<div class="gor"><span>⏰ <b>예약 ${what(o)}</b><small>게임이 끝나면 새 가격으로 체결돼요</small></span><button class="${C.btn('neutralWeak', 'small')}" data-act="gocancel" data-id="${o.id}">취소</button></div>`
+    ? `<div class="gor"><span>⏰ <b>예약 ${what(o)}</b><small>${cond(o) ? `게임이 끝난 뒤 가격이 ${cond(o)} 체결돼요` : '게임이 끝나면 새 가격으로 체결돼요'}</small></span><button class="${C.btn('neutralWeak', 'small')}" data-act="gocancel" data-id="${o.id}">취소</button></div>`
     : o.st === 'done' ? `<div class="gor done"><span>✅ <b>예약 ${what(o)} 체결</b><small class="num">1주 ${n(o.price)} BP · ${when(o.dts)}</small></span></div>`
+    : o.st === 'miss' ? `<div class="gor done"><span>➖ <b>예약 ${what(o)} 안 됨</b><small class="num">새 가격 ${n(o.price)} BP · 조건(${cond(o)})에 안 맞았어요 · ${when(o.dts)}</small></span></div>`
     : `<div class="gor fail"><span>❌ <b>예약 ${what(o)} 실패</b><small>${C.esc(o.msg ?? '')} · ${when(o.dts)}</small></span></div>`).join('')}</div>`;
 }
 
@@ -275,10 +277,11 @@ function maxQty() {
 function tradeSheet() {
   const { id, side, reserve } = G.trade, t = tk(id), p = price(id), h = G.me.holdings[id], max = maxQty(), min = cfgNow().minSh;
   return `<h2>${t.name} ${reserve ? '예약 ' : ''}${side === 'buy' ? '사기' : '팔기'}</h2>
-    ${reserve ? '<p class="gliq glv small" style="margin:8px 0 0;text-align:left">⏰ 지금은 게임 중이라 예약만 돼요. 게임이 끝나 가격이 바뀌면 <b>그 새 가격</b>으로 체결돼요 (아래 금액은 지금 가격 기준이라 달라질 수 있어요). 그때 BP가 모자라면 예약은 실패해요.</p>' : ''}
+    ${reserve ? '<p class="gliq glv small" style="margin:8px 0 0;text-align:left">⏰ 지금은 게임 중이라 예약만 돼요. 게임이 끝나 가격이 바뀌면 <b>그 새 가격</b>으로 체결돼요 (아래 금액은 지금 가격 기준이라 달라질 수 있어요). 가격 조건을 적으면 새 가격이 그 조건에 맞을 때만 체결되고, 그때 BP가 모자라면 예약은 실패해요.</p>' : ''}
     <p class="small muted" style="margin-top:4px">1주 <b class="num">${n(p)} BP</b> · ${side === 'buy' ? `쓸 수 있는 BP ${n(G.me.bal)} (최대 ${n(max)}주)` : `가진 주식 ${sh(h?.sh ?? 0)}주`}</p>
     <label class="gin"><input id="gamt" class="num" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="몇 주 ${side === 'buy' ? '살까요' : '팔까요'}?" autocomplete="off"><span>주</span></label>
     <div class="chips">${[1, 5, 10].map((k) => `<button class="gq" data-act="gadd" data-id="${k}">+${k}주</button>`).join('')}<button class="gq" data-act="gadd" data-id="max">${side === 'buy' ? '최대' : '전부'}</button></div>
+    ${reserve ? `<div class="glim"><span class="small">가격 조건 <small class="muted">(비워 두면 무조건)</small></span><label class="gin"><input id="glim" class="num" type="number" inputmode="numeric" min="1" step="1" placeholder="예: ${n(p).replace(/,/g, '')}" autocomplete="off"><span>BP</span></label><select id="gcmp"><option value="le">이하일 때만</option><option value="ge">이상일 때만</option></select></div>` : ''}
     <p class="small muted num" id="gest" style="margin:10px 0 14px">최소 ${min}주부터, 1주 단위로 거래해요</p>
     <button class="${side === 'buy' ? 'gbuy' : 'gsell'} wide" data-act="gsend" id="gsend">${reserve ? '예약 ' : ''}${side === 'buy' ? '사기' : '팔기'}</button>`;
 }
@@ -297,9 +300,11 @@ function openTrade(id, side) {
 async function sendTrade() {
   const q = Math.floor(+C.$('#gamt').value || 0), { id, side, all, reserve } = G.trade;
   if (!(side === 'sell' && all) && q < cfgNow().minSh) { C.toast(`최소 ${cfgNow().minSh}주부터 거래할 수 있어요`); return; }
+  const lim = reserve ? Math.floor(+C.$('#glim')?.value || 0) : 0, cmp = C.$('#gcmp')?.value;
+  if (lim < 0) { C.toast('가격 조건을 확인해 주세요'); return; }
   if (G.busy) return; G.busy = true; C.$('#gsend').disabled = true;
   try {
-    const r = await call('/gspi/trade', { ticker: id, side, ...(reserve ? { reserve: true } : {}), ...(side === 'sell' && all ? { all: true } : { qty: q }) });
+    const r = await call('/gspi/trade', { ticker: id, side, ...(reserve ? { reserve: true, ...(lim > 0 ? { cmp, lim } : {}) } : {}), ...(side === 'sell' && all ? { all: true } : { qty: q }) });
     Object.assign(G.me, { bal: r.bal, holdings: r.holdings, ledger: r.ledger, orders: r.orders ?? [] });
     C.$('#sheet').hidden = true; C.toast(r.reserved ? '예약했어요! 게임이 끝나면 새 가격으로 체결돼요' : side === 'buy' ? '샀어요!' : '팔았어요!');
     await load(true);

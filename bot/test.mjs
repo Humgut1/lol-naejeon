@@ -476,13 +476,16 @@ assert.match(r.data.content, /🥇/);
   t = await J('/gspi/order', { token: tok, body: { del: delId } }); assert.ok(!t.orders.some((o) => o.id === delId), '취소한 예약은 사라져요');
   t = await J('/gspi/order', { token: tok, body: { del: delId } }); assert.equal(t.status, 400);
   t = await resv({ ticker: 'GSPC', side: 'buy', qty: 100000 }); assert.equal(t.reserved, true);
+  t = await resv({ ticker: 'GSPA', side: 'buy', qty: 1, cmp: 'le' }); assert.equal(t.status, 400, '조건에는 가격이 있어야 해요');
+  t = await resv({ ticker: 'GSPAI', side: 'buy', qty: 1, cmp: 'ge', lim: 1e8 }); assert.equal(t.orders.find((o) => o.ticker === 'GSPAI').lim, 1e8); // 조건 예약: 새 가격이 1억 이상일 때만 → 안 맞음
+  t = await resv({ ticker: 'GSPA', side: 'buy', qty: 2, cmp: 'ge', lim: before + 10 * 40 }); // 새 가격이 딱 그 값 → 이상이라 체결
   liveGame = null; wins = 3; rankNow.leaguePoints = 240;
   t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', qty: 1 } }); // 버튼을 누르면 정지가 풀리면서 예약부터 체결돼요
   pub = await J('/gspi/state'); assert.equal(pub.prices.GSPA.price, before + 10 * 40);
   let od = t.orders.find((o) => o.ticker === 'GSPA'); assert.equal(od.st, 'done'); assert.equal(od.price, pub.prices.GSPA.price, '게임이 끝난 뒤의 새 가격으로 체결');
   assert.equal(t.holdings.GSPA.sh, held0 + 2e6 - 1e6);
   assert.ok(t.ledger.some((l) => l.kind === 'buy' && /예약/.test(l.memo ?? '')));
-  assert.ok(!t.orders.some((o) => o.ticker === 'GSPAI'), '취소한 예약은 체결되지 않아요');
+  assert.equal(t.orders.find((o) => o.ticker === 'GSPAI').st, 'miss', '조건이 안 맞으면 체결되지 않고 끝나요'); assert.equal(t.holdings.GSPAI, undefined);
   t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPC', side: 'buy', qty: 1 } });
   od = t.orders.find((o) => o.ticker === 'GSPC'); assert.equal(od.st, 'fail'); assert.match(od.msg, /BP가 모자라요/);
   t = await resv({ ticker: 'GSPA', side: 'buy', qty: 1 }); assert.equal(t.reserved, undefined, '정지가 아니면 예약도 바로 체결'); assert.equal(t.holdings.GSPA.sh, held0 + 2e6);

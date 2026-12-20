@@ -197,7 +197,8 @@ export async function handleGspi(request, env, deps) {
       if ((lv.st === 'game' || lv.st === 'wait') && body.reserve === true) {
         const all = body.side === 'sell' && body.all === true, qty = all ? null : num(body.qty, 1, 1e6);
         if (!all && qty < minSh) return reply(400, { error: `최소 ${minSh}주부터 거래할 수 있어요` });
-        return reply(200, { reserved: true, live: lv, ...(await bank(env, 'orderPut', { pid: p.id, ticker: body.ticker, side: body.side, ...(all ? { all } : { shares: qty * 1e6 }) })) });
+        return reply(200, { reserved: true, live: lv, ...(await bank(env, 'orderPut', { pid: p.id, ticker: body.ticker, side: body.side, ...(all ? { all } : { shares: qty * 1e6 }),
+          ...(body.cmp === 'ge' || body.cmp === 'le' ? { cmp: body.cmp, lim: num(body.lim, 1, 1e9) } : {}) })) });
       }
       if (lv.st === 'game') return reply(423, { error: '지금 솔랭 게임 중이라 거래가 멈췄어요. 게임 시작 5분까지만 거래할 수 있고, 게임이 끝나 가격이 바뀌면 다시 열려요.', live: lv });
       if (lv.st === 'wait') return reply(423, { error: '게임이 방금 끝났어요. 가격이 새로 바뀌면 다시 열려요. 잠시 뒤에 다시 해주세요.', live: lv });
