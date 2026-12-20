@@ -687,9 +687,9 @@ function viewVs(a, b) {
   }
   const g = games.length, w = games.filter((r) => r.win).length;
   const lane = games.filter((r) => r.x.pos && r.x.pos === r.y.pos), lw = lane.filter((r) => r.win).length;
-  // 적으로 만난 판에서의 평균 지표
+  // 평균 지표는 맞라인으로 만난 판만 (라인이 다르면 비교가 안 맞아요 — 사용자 요청 2026-12-20)
   const agg = (key, skey) => { const o = { n: 0, k: 0, d: 0, a: 0, tk: 0, dmg: 0, taken: 0, cs: 0, gold: 0, vision: 0, min: 0 };
-    for (const r of games) { const e = r[key]; if (e.dmg == null) continue;
+    for (const r of lane) { const e = r[key]; if (e.dmg == null) continue;
       o.n++; o.k += e.k ?? 0; o.d += e.d ?? 0; o.a += e.a ?? 0; o.tk += r.m.teams[r[skey]].reduce((n, t) => n + (t.k ?? 0), 0);
       o.dmg += e.dmg; o.taken += e.taken ?? 0; o.cs += e.cs ?? 0; o.gold += e.gold ?? 0; o.vision += e.vision ?? 0; o.min += (r.m.duration || 0) / 60; }
     return o; };
@@ -710,8 +710,8 @@ function viewVs(a, b) {
     ${g ? `<div class="vs-bar"><i style="width:${pct(w, g)}%"></i></div>` : ''}
     <p class="row small" style="gap:6px;margin-top:12px;justify-content:center">${lane.length ? badge(`맞라인 ${lane.length}판 · ${lw}승 ${lane.length - lw}패`, 'blue') : ''}${same.g ? badge(`같은 팀 ${same.g}판 · ${same.w}승 ${same.g - same.w}패`, 'green') : ''}</p>
   </section>
-  ${cmp ? `<section class="card vs-card"><h2>적으로 만난 판의 평균</h2><p class="small muted">${sa.n}판 기준 · 막대가 길고 색이 있는 쪽이 앞서요</p>
-    <div class="vs-cmp"><div class="vs-head"><span class="a">${avatar(A, 28)}<b>${esc(A.name)}</b><em class="num">${wins[0]}개 우세</em></span><span class="b"><em class="num">${wins[1]}개 우세</em><b>${esc(B.name)}</b>${avatar(B, 28)}</span></div>${cmp}</div></section>` : ''}
+  ${cmp ? `<section class="card vs-card"><h2>맞라인으로 만난 판의 평균</h2><p class="small muted">${[...new Set(lane.map((r) => POS_KO[r.x.pos]))].join(' · ')} ${sa.n}판 기준 · 막대가 길고 색이 있는 쪽이 앞서요</p>
+    <div class="vs-cmp"><div class="vs-head"><span class="a">${avatar(A, 28)}<b>${esc(A.name)}</b><em class="num">${wins[0]}개 우세</em></span><span class="b"><em class="num">${wins[1]}개 우세</em><b>${esc(B.name)}</b>${avatar(B, 28)}</span></div>${cmp}</div></section>` : g ? '<section class="card"><h2>맞라인으로 만난 판의 평균</h2><p class="empty">같은 라인으로 붙은 판이 아직 없어서 지표 비교는 없어요</p></section>' : ''}
   ${g ? `<h3 class="day">적으로 만난 경기 <span>${g}판</span></h3>${games.map((r, i) => `<p class="vs-res small"><b class="${r.win ? 'w' : 'l'}">${esc(r.win ? A.name : B.name)} 승</b> · ${fmtDate(r.m.date)}${r.x.pos && r.x.pos === r.y.pos ? ` · ${POS_KO[r.x.pos]} 맞라인` : ''} · ${esc(r.x.champion ?? '')} vs ${esc(r.y.champion ?? '')}</p>${matchCard(r.m, false, i < 2)}`).join('')}` : ''}`;
 }
 
