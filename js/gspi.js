@@ -215,9 +215,9 @@ function orders(id) {
   const what = (o) => `${o.side === 'buy' ? '사기' : '팔기'} ${o.al ? '전부' : sh(o.shares) + '주'}`;
   const cond = (o) => (o.cmp ? `1주 ${n(o.lim)} BP ${o.cmp === 'ge' ? '이상' : '이하'}일 때만` : '');
   return `<div class="gord">${list.map((o) => o.st === 'wait'
-    ? `<div class="gor"><span>⏰ <b>예약 ${what(o)}</b><small>${cond(o) ? `게임이 끝난 뒤 가격이 ${cond(o)} 체결돼요` : '게임이 끝나면 새 가격으로 체결돼요'}</small></span><button class="${C.btn('neutralWeak', 'small')}" data-act="gocancel" data-id="${o.id}">취소</button></div>`
+    ? `<div class="gor"><span>⏰ <b>예약 ${what(o)}</b><small>${cond(o) ? `게임이 끝났을 때 가격이 ${cond(o)} 체결돼요 · 오늘 밤 12시 마감` : '게임이 끝나면 새 가격으로 체결돼요'}</small></span><button class="${C.btn('neutralWeak', 'small')}" data-act="gocancel" data-id="${o.id}">취소</button></div>`
     : o.st === 'done' ? `<div class="gor done"><span>✅ <b>예약 ${what(o)} 체결</b><small class="num">1주 ${n(o.price)} BP · ${when(o.dts)}</small></span></div>`
-    : o.st === 'miss' ? `<div class="gor done"><span>➖ <b>예약 ${what(o)} 안 됨</b><small class="num">새 가격 ${n(o.price)} BP · 조건(${cond(o)})에 안 맞았어요 · ${when(o.dts)}</small></span></div>`
+    : o.st === 'miss' ? `<div class="gor done"><span>➖ <b>예약 ${what(o)} 마감</b><small class="num">${cond(o) ? `조건(${cond(o)})이 안 맞은 채 ` : ''}밤 12시가 지나 끝났어요 · ${when(o.dts)}</small></span></div>`
     : `<div class="gor fail"><span>❌ <b>예약 ${what(o)} 실패</b><small>${C.esc(o.msg ?? '')} · ${when(o.dts)}</small></span></div>`).join('')}</div>`;
 }
 
@@ -277,7 +277,7 @@ function maxQty() {
 function tradeSheet() {
   const { id, side, reserve } = G.trade, t = tk(id), p = price(id), h = G.me.holdings[id], max = maxQty(), min = cfgNow().minSh;
   return `<h2>${t.name} ${reserve ? '예약 ' : ''}${side === 'buy' ? '사기' : '팔기'}</h2>
-    ${reserve ? '<p class="gliq glv small" style="margin:8px 0 0;text-align:left">⏰ 지금은 게임 중이라 예약만 돼요. 게임이 끝나 가격이 바뀌면 <b>그 새 가격</b>으로 체결돼요 (아래 금액은 지금 가격 기준이라 달라질 수 있어요). 가격 조건을 적으면 새 가격이 그 조건에 맞을 때만 체결되고, 그때 BP가 모자라면 예약은 실패해요.</p>' : ''}
+    ${reserve ? '<p class="gliq glv small" style="margin:8px 0 0;text-align:left">⏰ 지금은 게임 중이라 예약만 돼요. 게임이 끝나 가격이 바뀌면 <b>그 새 가격</b>으로 체결돼요 (아래 금액은 지금 가격 기준이라 달라질 수 있어요). 가격 조건을 적으면 게임이 끝났을 때 가격이 조건에 맞아야 체결되고, 안 맞으면 다음 게임이 끝날 때 다시 봐요 (오늘 밤 12시에 마감). 체결할 때 BP가 모자라면 예약은 실패해요.</p>' : ''}
     <p class="small muted" style="margin-top:4px">1주 <b class="num">${n(p)} BP</b> · ${side === 'buy' ? `쓸 수 있는 BP ${n(G.me.bal)} (최대 ${n(max)}주)` : `가진 주식 ${sh(h?.sh ?? 0)}주`}</p>
     <label class="gin"><input id="gamt" class="num" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="몇 주 ${side === 'buy' ? '살까요' : '팔까요'}?" autocomplete="off"><span>주</span></label>
     <div class="chips">${[1, 5, 10].map((k) => `<button class="gq" data-act="gadd" data-id="${k}">+${k}주</button>`).join('')}<button class="gq" data-act="gadd" data-id="max">${side === 'buy' ? '최대' : '전부'}</button></div>

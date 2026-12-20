@@ -11,7 +11,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS ledger_ref ON ledger (ref)',
   'CREATE TABLE IF NOT EXISTS ticks (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, ts INTEGER NOT NULL, price INTEGER NOT NULL, info TEXT)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
-  // 예약 주문: 게임 중(거래 정지)에 넣어 두면 게임이 끝나 가격이 바뀐 뒤 그 새 가격으로 체결돼요. st: wait(대기) · done(체결) · fail(실패) · miss(가격 조건이 안 맞음) · cancel(취소). cmp · lim = 조건(ge: 새 가격이 lim 이상일 때만, le: 이하일 때만, 없으면 무조건)
+  // 예약 주문: 게임 중(거래 정지)에 넣어 두면 게임이 끝나 가격이 바뀐 뒤 그 새 가격으로 체결돼요. st: wait(대기) · done(체결) · fail(실패) · miss(조건이 안 맞은 채 밤 12시 마감) · cancel(취소). cmp · lim = 조건(ge: 새 가격이 lim 이상일 때만, le: 이하일 때만, 없으면 무조건)
   'CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, ticker TEXT NOT NULL, side TEXT NOT NULL, shares INTEGER, al INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL, st TEXT NOT NULL, dts INTEGER, price INTEGER, msg TEXT, cmp TEXT, lim INTEGER)',
   'CREATE TABLE IF NOT EXISTS raws (gid TEXT PRIMARY KEY, ts INTEGER NOT NULL, json TEXT NOT NULL)',
   // 지각비: 제보 한 건 = 한 줄. status: pending(확인 중) · ok(확정) · waived(봐줌, 0원) · rejected(거절). paid: 냈으면 낸 시각
@@ -234,15 +234,24 @@ export class Bank {
     let done = 0, fail = 0;
     for (const ticker of tickers) for (const o of this.all("SELECT * FROM orders WHERE ticker = ? AND st = 'wait' ORDER BY id", ticker)) {
       const now = this.last(ticker)?.price ?? 0;
-      // 가격 조건은 게임이 끝난 이때 한 번만 봐요. 안 맞으면 예약은 거기서 끝나요 (다음 게임으로 넘기지 않음)
-      if (o.cmp && !(o.cmp === 'ge' ? now >= o.lim : now <= o.lim)) { this.run("UPDATE orders SET st = 'miss', dts = ?, price = ? WHERE id = ?", Date.now(), now, o.id); continue; }
+      // 가격 조건이 안 맞으면 그대로 두고 다음 게임이 끝날 때 다시 봐요. 예약한 날 밤 12시(KST)에 마감 (op_orderExpire)
+      if (o.cmp && !(o.cmp === 'ge' ? now >= o.lim : now <= o.lim)) continue;
       try {
         const r = this.op_trade({ pid: o.pid, ticker, side: o.side, ...(o.al ? { all: true } : { shares: o.shares }), fee });
         this.run("UPDATE ledger SET memo = COALESCE('예약 · ' || memo, '예약') WHERE id = (SELECT MAX(id) FROM ledger WHERE pid = ?)", o.pid);
         this.run("UPDATE orders SET st = 'done', dts = ?, price = ? WHERE id = ?", Date.now(), r.price, o.id); done++;
       } catch (e) { this.run("UPDATE orders SET st = 'fail', dts = ?, msg = ? WHERE id = ?", Date.now(), e.message, o.id); fail++; }
     }
-    return { done, fail };
+    return { done, fail, ...this.op_orderExpire({ tickers }) };
+  }
+  // 예약은 넣은 날 밤 12시(KST)에 끝나요. 거래가 열려 있는 종목만 불러요 (게임 중에 자정을 넘긴 예약은 그 게임이 끝날 때 한 번 본 뒤에 마감).
+  op_orderExpire({ tickers = [], now = Date.now() }) {
+    const dayEnd = (ts) => (Math.floor((ts + 9 * 3600e3) / 86400e3) + 1) * 86400e3 - 9 * 3600e3;
+    let expired = 0;
+    for (const ticker of tickers) for (const o of this.all("SELECT id, ts FROM orders WHERE ticker = ? AND st = 'wait'", ticker)) if (dayEnd(o.ts) <= now) {
+      this.run("UPDATE orders SET st = 'miss', dts = ?, price = ? WHERE id = ?", now, this.last(ticker)?.price ?? null, o.id); expired++;
+    }
+    return { expired };
   }
 
   /* ---------- 포인트 지급 ---------- */

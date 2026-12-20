@@ -105,8 +105,9 @@ export async function checkLive(env, key, now = Date.now()) {
   return set({ st: 'open', ts: now });
 }
 // 예약 주문 체결: 거래가 다시 열릴 때 그 계정의 종목(인버스 포함)에 걸린 예약을 새 가격으로 한꺼번에 처리해요.
+const keyTickers = (key) => TICKERS.filter((t) => (t.of ?? t.id) === key).map((t) => t.id);
 async function runOrders(env, key) {
-  try { return await bank(env, 'orderRun', { tickers: TICKERS.filter((t) => (t.of ?? t.id) === key).map((t) => t.id), fee: (await getConfig(env)).fee }); }
+  try { return await bank(env, 'orderRun', { tickers: keyTickers(key), fee: (await getConfig(env)).fee }); }
   catch (e) { console.log('예약 체결 실패', key, e.message); }
 }
 const liveKeys = () => TICKERS.filter((t) => !t.inv).map((t) => t.id);
@@ -287,5 +288,5 @@ export async function onCron(env, deps, at) {
     try { const r = await deps.refill(env); await bank(env, 'kvSet', { k: 'rawFill', v: FILL_VER }); console.log('결과표 다시 채우기', JSON.stringify(r)); } catch (e) { console.log('결과표 다시 채우기 실패', e.message); }
   }
   await refreshPrices(env);
-  for (const k of liveKeys()) { try { await checkLive(env, k); } catch (e) { console.log('게임 중 확인 실패', k, e.message); } }
+  for (const k of liveKeys()) { try { const lv = await checkLive(env, k); if (lv.st !== 'game' && lv.st !== 'wait') await bank(env, 'orderExpire', { tickers: keyTickers(k) }); } catch (e) { console.log('게임 중 확인 실패', k, e.message); } }
 }
