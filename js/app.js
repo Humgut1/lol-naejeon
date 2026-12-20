@@ -555,7 +555,7 @@ function viewStats(pool) {
     group = ''; any = true;
     return `${head}<section class="card statcard"><h2>${emoji} ${title}</h2>${list.slice(0, 5).map((r, i) => `<button class="srow" data-act="player" data-id="${r.p.id}">
         <span class="no">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span>${avatar(r.p, 30)}<span class="sn"><b>${esc(r.p.name)}</b><span class="mbar gray"><i style="width:${Math.round((r.v / max) * 100)}%"></i></span></span>
-        <span class="sv num"><b>${fmt(r.v)}</b><small>${st[r.p.id].g}판</small></span></button>`).join('')}</section>`;
+        <span class="sv num"><b>${fmt(r.v)}</b></span></button>`).join('')}</section>`;
   }).join('');
   const waiting = pool === 'sr' && act.some((p) => st[p.id].dg) && !act.some((p) => st[p.id].ng);
   return `<div class="row between"><p class="small muted">${POOL_KO[pool]} 내전 기록으로 계산해요. 리플레이로 올린 경기만 딜량 · CS 같은 수치가 있어요.</p>
