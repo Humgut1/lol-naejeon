@@ -97,6 +97,17 @@ function liq(id) {
   return { lev, at, left: b.now - at, now: b.now };
 }
 
+// 게임 중 거래 정지: 솔랭 게임 시작 5분 뒤부터, 게임이 끝나 가격이 바뀔 때까지 (인버스도 같은 계정을 봐요)
+function live(id) {
+  const l = G.state?.live?.[tk(id)?.of ?? id], grace = G.state?.grace ?? 3e5;
+  if (!l || !l.st || l.st === 'open') return null;
+  if (l.st === 'early') { const until = l.start ? l.start + grace : 0;
+    if (until && Date.now() > until) return { stop: true, tag: '🔴 게임 중', text: '🔴 솔랭 게임 중이라 거래가 멈췄어요. 게임이 끝나 가격이 바뀌면 다시 열려요.' };
+    return { stop: false, tag: '🟡 게임 시작', text: `🟡 솔랭 게임이 시작됐어요. ${until ? new Date(until).toTimeString().slice(0, 5) + '까지만' : '시작 5분까지만'} 거래할 수 있어요.` }; }
+  if (l.st === 'wait') return { stop: true, tag: '⏳ 갱신 대기', text: '⏳ 게임이 방금 끝났어요. 가격이 새로 바뀌면 거래가 다시 열려요.' };
+  return { stop: true, tag: '🔴 게임 중', text: '🔴 솔랭 게임 중이라 거래가 멈췄어요. 게임이 끝나 가격이 바뀌면 다시 열려요.' };
+}
+
 /* ---------- 차트 (계단식 선 그래프) ---------- */
 const RANGES = { d: ['1일', 864e5], w: ['1주', 7 * 864e5], m: ['1달', 30 * 864e5], all: ['전체', 0] };
 function chart(id) {
@@ -160,7 +171,7 @@ function viewHome() {
   <section class="card"><div class="row between"><h2>건스피</h2><span class="small muted">${st ? `${when(st.ts)} 확인${st.ok ? '' : ' · 가격을 받아오지 못했어요'}` : ''}</span></div>
     <p class="sub">솔로 랭크 점수(아이언 IV 0LP = 0, 한 단계 100, 한 티어 400)가 움직이면 가격은 그 ${bpConfig(G.state.config).lev}배로 움직여요. 가격이 0이 되면 청산돼서 모두의 주식이 사라져요. 거래는 ${bpConfig(G.state.config).minSh}주부터, 1주 단위로 해요.</p>
     <div class="glist">${TICKERS.map((t) => { const p = G.state.prices[t.id];
-      return `<a class="grow" href="#/gspi/${t.id}">${logo(t)}<span class="gname"><b>${t.name}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) : '-'}</b>${p ? chg(change(t.id)) : '<small>가격 없음</small>'}</span></a>`; }).join('')}</div>
+      return `<a class="grow" href="#/gspi/${t.id}">${logo(t)}<span class="gname"><b>${t.name}${live(t.id) ? ` <em class="glive ${live(t.id).stop ? 'stop' : ''}">${live(t.id).tag}</em>` : ''}</b><small>${C.esc(t.riotId)}${p ? ' · ' + C.esc(p.info.split(' · ')[0]) : ''}</small></span><span class="gpr"><b class="num">${p ? n(p.price) : '-'}</b>${p ? chg(change(t.id)) : '<small>가격 없음</small>'}</span></a>`; }).join('')}</div>
   </section>
   ${dashboard()}
     <section class="card"><h2>최근 거래</h2><p class="sub">누가 무엇을 사고팔았는지</p>
@@ -187,7 +198,8 @@ function viewTicker(id) {
     ${chart(id)}
     ${liq(id) ? `<p class="gliq small num">${liq(id).inv ? '인버스 · ' : ''}레버리지 <b>${liq(id).lev}배</b> · 솔랭 점수가 <b>${n(Math.max(0, liq(id).left))}점</b> 더 ${liq(id).inv ? '오르면' : '떨어지면'} 청산 (지금 ${n(liq(id).now)}점 → ${n(liq(id).at)}점)</p>` : ''}
     <div class="chips gr">${Object.entries(RANGES).map(([k, [label]]) => C.chip(G.range === k, 'grange', k, label)).join('')}</div>
-    ${G.me?.pid ? `<div class="gbtns"><button class="gbuy" data-act="gbuy" data-id="${id}" ${p?.price ? '' : 'disabled'}>사기</button><button class="gsell" data-act="gsell" data-id="${id}" ${h ? '' : 'disabled'}>팔기</button></div>
+    ${live(id) ? `<p class="gliq glv small ${live(id).stop ? 'stop' : ''}">${live(id).text}</p>` : ''}
+    ${G.me?.pid ? `<div class="gbtns"><button class="gbuy" data-act="gbuy" data-id="${id}" ${p?.price && !live(id)?.stop ? '' : 'disabled'}>사기</button><button class="gsell" data-act="gsell" data-id="${id}" ${h && !live(id)?.stop ? '' : 'disabled'}>팔기</button></div>
       <p class="small muted" style="margin-top:8px">쓸 수 있는 BP <b class="num">${n(G.me.bal)}</b>${isOpen() ? '' : ` · ${openText()} 개장`}</p>` : `<div class="ghero" style="margin-top:14px"><span class="small muted">거래하려면 로그인해 주세요</span>${G.me ? '' : loginBtn()}</div>`}
   </section>
   ${h ? `<section class="card"><h2>내 주식</h2><div class="gsplit num" style="margin-top:8px"><span>가진 수량 <b>${sh(h.sh)}주</b></span><span>지금 가치 <b>${n(val)}</b></span><span>산 금액 <b>${n(h.cost)}</b></span><span>손익 <b class="${tone(val - h.cost)}">${sign(val - h.cost)} (${h.cost ? (((val - h.cost) / h.cost) * 100).toFixed(1) : '0.0'}%)</b></span></div></section>` : ''}

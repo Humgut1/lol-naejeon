@@ -59,6 +59,7 @@ export async function refreshPrices(env) {
       const e = (seen[puuid] ??= await get(`https://kr.api.riotgames.com/lol/league/v4/entries/by-puuid/${puuid}`)).find((q) => q.queueType === 'RANKED_SOLO_5x5');
       if (!e) throw new Error('이번 시즌 솔랭 기록이 없어요');
       const rank = { tier: e.tier, rank: e.rank, lp: e.leaguePoints };
+      if (!t.inv) await bank(env, 'kvSet', { k: 'games:' + key, v: e.wins + e.losses }); // 판수가 바뀌면 게임이 끝나 전적에 반영된 거예요 (거래 정지 풀기용)
       await bank(env, 'quote', { ticker: t.id, score: rankPrice(rank), lev, dir: t.inv ? -1 : 1, info: `${rankLabel(rank)} · ${e.wins}승 ${e.losses}패` });
     } catch (err) { errors[t.id] = err.message; }
   }
@@ -66,6 +67,42 @@ export async function refreshPrices(env) {
   await bank(env, 'kvSet', { k: 'status', v: status });
   return status;
 }
+
+/* ---------- 게임 중 거래 정지 ---------- */
+// 솔랭 게임이 시작되고 grace(5분)가 지나면 그 계정의 종목(인버스 포함)을 잠그고, 게임이 끝나 판수(승 + 패)가 바뀌어 가격이 갱신되면 풀어요.
+// 판수가 안 바뀌는 경우(다시하기 등)는 게임이 끝난 걸 본 뒤 wait(15분)가 지나면 풀어요. (사용자 결정 2026-12-20)
+// 상태 st: open = 거래 가능, early = 게임 시작 5분 안(거래 가능), game = 게임 중(정지), wait = 게임은 끝났고 가격 갱신 대기(정지)
+export const LIVE = { grace: 5 * 60e3, wait: 15 * 60e3, queue: 420 };
+export async function checkLive(env, key, now = Date.now()) {
+  const kv = async (k) => (await bank(env, 'kvGet', { k })).v;
+  let cur = (await kv('live:' + key)) ?? { st: 'open' };
+  const set = async (o) => { await bank(env, 'kvSet', { k: 'live:' + key, v: o }); return o; };
+  const puuid = await kv('puuid:' + key);
+  if (!puuid || !env.RIOT_API_KEY) return cur;
+  let g = null, err = null;
+  try {
+    const r = await fetch(`https://kr.api.riotgames.com/lol/spectator/v5/active-games/by-summoner/${puuid}`, { headers: { 'X-Riot-Token': env.RIOT_API_KEY } });
+    if (r.ok) g = await r.json(); else if (r.status !== 404) err = `게임 중인지 확인 실패 (Riot API 응답 ${r.status})`;
+  } catch (e) { err = '게임 중인지 확인 실패: ' + e.message; }
+  if (err) return set({ ...cur, err, ts: now }); // 확인을 못 하면 지금 상태를 그대로 둬요
+  if (g && g.gameQueueConfigId === LIVE.queue) {
+    if (cur.gid !== g.gameId) {
+      if (cur.st === 'game' || cur.st === 'wait') await refreshPrices(env); // 앞 게임 결과부터 가격에 넣어요
+      cur = { gid: g.gameId, games: await kv('games:' + key) };
+    }
+    const start = g.gameStartTime || 0; // 로딩 화면에서는 0
+    return set({ gid: cur.gid, games: cur.games, st: start && now - start > LIVE.grace ? 'game' : 'early', start, ts: now });
+  }
+  if (cur.st === 'game' || cur.st === 'wait') {
+    await refreshPrices(env);
+    const games = await kv('games:' + key), ended = cur.ended ?? now;
+    if ((games != null && games !== cur.games) || now - ended > LIVE.wait) return set({ st: 'open', ts: now });
+    return set({ gid: cur.gid, games: cur.games, start: cur.start, st: 'wait', ended, ts: now });
+  }
+  return set({ st: 'open', ts: now });
+}
+const liveKeys = () => TICKERS.filter((t) => !t.inv).map((t) => t.id);
+async function liveAll(env) { return Object.fromEntries(await Promise.all(liveKeys().map(async (k) => [k, (await bank(env, 'kvGet', { k: 'live:' + k })).v ?? { st: 'open' }]))); }
 
 /* ---------- 디스코드 로그인 (OAuth) ---------- */
 async function authLogin(request, env) {
@@ -123,7 +160,7 @@ export async function handleGspi(request, env, deps) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (!hasBank(env)) return reply(503, { error: '포인트 저장소가 아직 준비되지 않았어요' });
   try {
-    if (path === '/gspi/state') return reply(200, { ...(await bank(env, 'state')), config: await getConfig(env), mmr: mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v), login: !!env.DISCORD_CLIENT_SECRET });
+    if (path === '/gspi/state') return reply(200, { ...(await bank(env, 'state')), config: await getConfig(env), mmr: mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v), live: await liveAll(env), grace: LIVE.grace, login: !!env.DISCORD_CLIENT_SECRET });
     // 종목토론방: 읽기는 누구나
     if (path === '/gspi/board' && request.method === 'GET') {
       const ticker = url.searchParams.get('ticker');
@@ -146,6 +183,10 @@ export async function handleGspi(request, env, deps) {
       if (!TICKERS.some((t) => t.id === body.ticker)) return reply(400, { error: '없는 종목이에요' });
       const { fee, minSh, open } = await getConfig(env);
       if (Date.now() < open) return reply(403, { error: `아직 개장 전이에요. ${new Date(open + 9 * 3600e3).toISOString().slice(5, 16).replace('-', '월 ').replace('T', '일 ')} 에 열려요.` });
+      // 솔랭 게임 중에는 거래를 멈춰요 (게임 시작 5분까지만 가능). 버튼을 누른 지금 Riot 에 물어봐요.
+      const tkr = TICKERS.find((t) => t.id === body.ticker), lv = await checkLive(env, tkr.of ?? tkr.id);
+      if (lv.st === 'game') return reply(423, { error: '지금 솔랭 게임 중이라 거래가 멈췄어요. 게임 시작 5분까지만 거래할 수 있고, 게임이 끝나 가격이 바뀌면 다시 열려요.', live: lv });
+      if (lv.st === 'wait') return reply(423, { error: '게임이 방금 끝났어요. 가격이 새로 바뀌면 다시 열려요. 잠시 뒤에 다시 해주세요.', live: lv });
       // 1주 단위로만 거래해요 (qty = 몇 주). 팔 때 all 은 가진 걸 전부.
       const all = body.side === 'sell' && body.all === true, qty = all ? null : num(body.qty, 1, 1e6);
       if (!all && qty < minSh) return reply(400, { error: `최소 ${minSh}주부터 거래할 수 있어요` });
@@ -225,4 +266,5 @@ export async function onCron(env, deps) {
     try { const r = await deps.refill(env); await bank(env, 'kvSet', { k: 'rawFill', v: FILL_VER }); console.log('결과표 다시 채우기', JSON.stringify(r)); } catch (e) { console.log('결과표 다시 채우기 실패', e.message); }
   }
   await refreshPrices(env);
+  for (const k of liveKeys()) { try { await checkLive(env, k); } catch (e) { console.log('게임 중 확인 실패', k, e.message); } }
 }

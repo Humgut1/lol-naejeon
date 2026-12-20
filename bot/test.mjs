@@ -415,7 +415,9 @@ assert.match(r.data.content, /🥇/);
   // 레버리지 5배와 청산: 기준 2645점 · 5290 BP (위에서 직접 정한 가격)
   const rankNow = { tier: 'DIAMOND', rank: 'II', leaguePoints: 45 };
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init = {}) => (String(url).includes('/league/v4/entries/by-puuid/') ? new Response(JSON.stringify([{ queueType: 'RANKED_SOLO_5x5', wins: 1, losses: 1, ...rankNow }])) : prevFetch(url, init));
+  let liveGame = null, wins = 1; // liveGame = 지금 하는 게임 (없으면 404)
+  globalThis.fetch = async (url, init = {}) => (String(url).includes('/spectator/v5/active-games/') ? (liveGame ? new Response(JSON.stringify(liveGame)) : new Response('{}', { status: 404 }))
+    : String(url).includes('/league/v4/entries/by-puuid/') ? new Response(JSON.stringify([{ queueType: 'RANKED_SOLO_5x5', wins, losses: 1, ...rankNow }])) : prevFetch(url, init));
   const cron = async () => { await worker.scheduled({}, env, ctx); await Promise.all(pending.splice(0)); return J('/gspi/state'); };
   rankNow.leaguePoints = 65; pub = await cron();
   assert.equal(pub.prices.GSPA.price, 5290 + 5 * 20); assert.equal(pub.prices.GSPC.price, 2645 + 5 * 20);
@@ -442,6 +444,27 @@ assert.match(r.data.content, /🥇/);
   assert.equal(pub.prices.GSPAI.price, 3000); assert.match(pub.prices.GSPAI.info, /청산 후 다시 상장/);
   assert.equal((await J('/gspi/me', { token: tok })).holdings.GSPAI, undefined);
   assert.ok(pub.prices.GSPA.price > 0 && pub.prices.GSPC.price === 2380 + 10 * 620);
+  // 게임 중 거래 정지: 시작 5분까지는 거래 가능, 그 뒤로는 정지, 게임이 끝나 판수가 바뀌면 다시 열려요
+  const buyA = () => J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'buy', qty: 1 } });
+  await J('/gspi/admin', { token: adminTok, body: { action: 'adjust', pid: (await J('/gspi/me', { token: tok })).pid, amount: 100000, memo: '테스트' } });
+  liveGame = { gameId: 77, gameQueueConfigId: 420, gameStartTime: Date.now() - 60e3 };
+  t = await buyA(); assert.ok(t.holdings.GSPA.sh > 0, '시작 1분: 살 수 있어요');
+  assert.equal((await J('/gspi/state')).live.GSPA.st, 'early');
+  liveGame.gameStartTime = Date.now() - 6 * 60e3;
+  t = await buyA(); assert.equal(t.status, 423); assert.match(t.error, /게임 중/);
+  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPAI', side: 'buy', qty: 1 } }); assert.equal(t.status, 423, '인버스도 같이 멈춰요');
+  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPA', side: 'sell', all: true } }); assert.equal(t.status, 423, '팔기도 멈춰요');
+  t = await J('/gspi/trade', { token: tok, body: { ticker: 'GSPC', side: 'buy', qty: 1 } }); assert.equal(t.status, 423, '테스트에서는 두 종목이 같은 게임 응답을 받아요');
+  liveGame = null; // 게임은 끝났지만 전적(판수)은 아직 그대로 → 계속 정지
+  t = await buyA(); assert.equal(t.status, 423); assert.match(t.error, /방금 끝났어요/);
+  assert.equal((await J('/gspi/state')).live.GSPA.st, 'wait');
+  wins = 2; rankNow.leaguePoints = 220; // 전적에 반영됨 → 가격부터 바뀌고 거래가 열려요
+  const before = (await J('/gspi/state')).prices.GSPA.price;
+  t = await buyA(); assert.ok(t.holdings.GSPA.sh > 0);
+  pub = await J('/gspi/state'); assert.equal(pub.live.GSPA.st, 'open'); assert.equal(pub.prices.GSPA.price, before + 10 * 20);
+  liveGame = { gameId: 78, gameQueueConfigId: 450, gameStartTime: Date.now() - 20 * 60e3 }; // 솔랭이 아닌 게임(칼바람)은 안 막아요
+  t = await buyA(); assert.ok(t.holdings.GSPA.sh > 0);
+  liveGame = null;
   globalThis.fetch = prevFetch;
 
   // /관리자 명령은 관리자에게만 링크를 줘요

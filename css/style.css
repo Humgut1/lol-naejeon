@@ -556,3 +556,6 @@ button.atier { border: 0; background: none; text-align: left; align-items: flex-
 .vs-res { margin: 14px 4px 6px; color: var(--fg-mute); } .vs-res b.w { color: #3182f6; } .vs-res b.l { color: #f04452; }
 @media (max-width: 520px) { .vsrow { grid-template-columns: 50px 1fr 84px 1fr 50px; gap: 6px; font-size: 13px; } .vsrow > span:not(.vbar) { font-size: 11.5px; } }
 .vsc { display: block; } .vsc .vs-top, .vsc .vs-bar { max-width: 620px; margin-left: auto; margin-right: auto; }
+.glive { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; vertical-align: 1px; color: #b7791f; background: color-mix(in srgb, #f5a623 18%, transparent); }
+.glive.stop { color: #f04452; background: color-mix(in srgb, #f04452 12%, transparent); }
+.glv { color: #b7791f; background: color-mix(in srgb, #f5a623 14%, transparent); } .glv.stop { color: #f04452; background: color-mix(in srgb, #f04452 10%, transparent); }
