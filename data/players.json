@@ -198,10 +198,19 @@
   },
   {
     "id": "p29",
-    "name": "검은머리짐승사전",
+    "name": "양창우",
     "riotId": "검은머리짐승사전#인간실격",
-    "guest": true,
-    "rpuuid": "e7c383b6-80d3-591b-9b82-bf32f22cd00b"
+    "rpuuid": "e7c383b6-80d3-591b-9b82-bf32f22cd00b",
+    "discordId": "296597002366615552",
+    "tier": "실버",
+    "main": "TOP",
+    "sub": "JGL",
+    "champs": [
+      "쉬바나",
+      "뽀삐",
+      "신 짜오"
+    ],
+    "division": "II"
   },
   {
     "id": "p30",
