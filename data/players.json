@@ -431,5 +431,20 @@
       "카르마"
     ],
     "rpuuid": "711ad657-e2cc-5016-a50a-bb6f956cd556"
+  },
+  {
+    "id": "p44",
+    "discordId": "513064879180087306",
+    "name": "조영광",
+    "tier": "브론즈",
+    "main": "ADC",
+    "sub": "MID",
+    "riotId": "NonEthical#KR1",
+    "champs": [
+      "미스 포츈",
+      "카이사",
+      "이즈리얼"
+    ],
+    "division": "I"
   }
 ]
