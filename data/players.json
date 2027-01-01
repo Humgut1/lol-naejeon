@@ -461,5 +461,12 @@
       "징크스"
     ],
     "division": "I"
+  },
+  {
+    "id": "p46",
+    "name": "JUNGLE AI TEST",
+    "riotId": "JUNGLE AI TEST#KOR",
+    "guest": true,
+    "rpuuid": "12125306-090c-58af-aa1a-28d7a7d26867"
   }
 ]
