@@ -730,7 +730,7 @@ function viewRules() {
 }
 
 /* ---------- 라우팅 · 이벤트 ---------- */
-const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), late: () => LT.view(), admin: () => GS.viewAdmin(), guide: () => viewGuide({ esc, btn, state: GS.publicState() }) };
+const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), late: () => LT.view(), chat: () => '' /* chat.js 가 #app 밖에 따로 그려요 */, admin: () => GS.viewAdmin(), guide: () => viewGuide({ esc, btn, state: GS.publicState() }) };
 const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') || t.startsWith('vs/') ? 'matches' : t === 'admin' ? 'admin' : t.startsWith('gspi/') ? 'gspi' : VIEWS[t] ? t : 'team'; };
 const pageId = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? decodeURIComponent(t.slice(2)) : null; };
 function render() {
@@ -738,7 +738,7 @@ function render() {
   const h = location.hash.replace('#/', '').split('?')[0];
   $('#app').innerHTML = pageId() ? viewPlayer(pageId()) : h.startsWith('vs/') ? viewVs(...h.slice(3).split('/').map(decodeURIComponent)) : h.startsWith('gspi/') ? GS.view(h.slice(5)) : h === 'admin' ? GS.viewAdmin() : VIEWS[t]();
   document.querySelectorAll('#tabs a').forEach((a) => { a.classList.toggle('on', a.dataset.tab === t); if (a.dataset.tab === 'admin') a.hidden = !GS.isAdmin(); });
-  CH.sync();
+  CH.sync(t === 'chat');
 }
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); }
 
@@ -811,4 +811,4 @@ document.addEventListener('keydown', (ev) => {
 document.addEventListener('input', (ev) => { if (ev.target.id === 'q') $('#qlist').innerHTML = searchList(ev.target.value); });
 window.addEventListener('hashchange', () => { grabTicket(); GS.grabSession(); if (location.hash.startsWith('#/gspi')) GS.load(); $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
 
-load().then(() => { CH.init({ S, $, esc, btn }); render(); LT.init({ S, $, esc, toast, render, btn, chip, badge, BOT }); GS.init({ S, $, esc, toast, render, btn, chip, badge, BOT, onState: () => { const k = JSON.stringify(GS.publicState()?.mmr ?? null); if (k !== S.mmrKey) { S.mmrKey = k; compute(); } } }); }).catch((e) => { $('#app').innerHTML = `<p class="empty">데이터를 불러오지 못했어요 (${esc(e.message)})</p>`; });
+load().then(() => { CH.init({ $, esc }); render(); LT.init({ S, $, esc, toast, render, btn, chip, badge, BOT }); GS.init({ S, $, esc, toast, render, btn, chip, badge, BOT, onState: () => { const k = JSON.stringify(GS.publicState()?.mmr ?? null); if (k !== S.mmrKey) { S.mmrKey = k; compute(); } } }); }).catch((e) => { $('#app').innerHTML = `<p class="empty">데이터를 불러오지 못했어요 (${esc(e.message)})</p>`; });

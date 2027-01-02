@@ -248,11 +248,11 @@ function sorry(e) {
   return '⚠️ 답을 가져오지 못했어요. 잠시 뒤 다시 물어봐 주세요.';
 }
 
-export async function answer(env, { uid, q, load }) {
+export async function answer(env, { uid, q, load, fresh = false }) {
   const started = Date.now(), all = await load();
   const me = all.players.find((p) => p.discordId === uid);
   if (!me) return '내전 선수로 등록한 사람만 물어볼 수 있어요. `/등록` 을 먼저 해주세요.';
-  const s = await bank(env, 'askStart', { uid, q, perDay: ASK.perDay, usdDay: ASK.usdDay, day: kstStart(started), keep: ASK.keep });
+  const s = await bank(env, 'askStart', { uid, q, perDay: ASK.perDay, usdDay: ASK.usdDay, day: kstStart(started), keep: ASK.keep, fresh });
   if (s.stop === 'person') return `오늘 질문 ${ASK.perDay}번을 다 썼어요. 밤 12시가 지나면 다시 물어볼 수 있어요.`;
   if (s.stop === 'all') return '오늘 쓸 수 있는 질문 비용을 모두 썼어요. 밤 12시가 지나면 다시 물어볼 수 있어요.';
   const use = { calls: 0, tin: 0, cr: 0, cw: 0, tout: 0 };
@@ -267,7 +267,7 @@ export async function answer(env, { uid, q, load }) {
 }
 
 // 사이트 대화창: 디스코드로 로그인한 사람이 묻고 답을 받아요. 횟수는 디스코드 계정으로 세니 /질문 과 합쳐져요.
-//   GET /ask = 오늘 쓴 횟수, POST /ask { q } = 묻기
+//   GET /ask = 오늘 쓴 횟수, POST /ask { q, fresh } = 묻기
 export async function handleAsk(request, env, deps) {
   const site = new URL(env.SITE_URL).origin, from = request.headers.get('origin') ?? '';
   const cors = { 'access-control-allow-origin': from === site || /^http:\/\/localhost(:\d+)?$/.test(from) ? from : site, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' };
@@ -280,10 +280,10 @@ export async function handleAsk(request, env, deps) {
     const count = async () => ({ used: (await bank(env, 'askUsed', { uid, day: kstStart(Date.now()) })).used, perDay: ASK.perDay });
     if (request.method === 'GET') return reply(200, await count());
     if (request.method !== 'POST') return reply(405, { error: 'POST 만 받아요' });
-    const q = String((await request.json().catch(() => ({})))?.q ?? '').replace(/\s+/g, ' ').trim();
+    const b = await request.json().catch(() => null), q = String(b?.q ?? '').replace(/\s+/g, ' ').trim();
     if (!q) return reply(400, { error: '궁금한 걸 적어주세요' });
     if (q.length > 200) return reply(400, { error: '질문은 200자까지 적을 수 있어요' });
-    const a = await answer(env, { uid, q, load: () => deps.loadAll(env) });
+    const a = await answer(env, { uid, q, load: () => deps.loadAll(env), fresh: b.fresh === true }); // fresh = 새 대화의 첫 질문
     return reply(200, { a, ...(await count()) });
   } catch (e) { console.log('/ask 실패', e.message); return reply(500, { error: '답을 가져오지 못했어요. 잠시 뒤 다시 물어봐 주세요' }); }
 }

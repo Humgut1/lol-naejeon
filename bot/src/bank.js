@@ -184,7 +184,8 @@ export class Bank {
 
   /* ---------- 디스코드 /질문 ---------- */
   // 오늘 쓴 만큼을 보고 받을지 정해요. perDay = 한 사람 하루 횟수, usdDay = 모두 합쳐 하루 비용 한도, day = 오늘 0시, keep = 이어 묻기로 치는 시간
-  op_askStart({ uid, q, perDay, usdDay, day, keep, now = Date.now() }) {
+  op_askStart({ uid, q, perDay, usdDay, day, keep, fresh = false, now = Date.now() }) {
+    if (fresh) this.run('UPDATE asks SET q = NULL, a = NULL WHERE uid = ?', uid); // 새 대화: 앞 이야기를 잊어요
     this.run('UPDATE asks SET q = NULL, a = NULL WHERE q IS NOT NULL AND ts < ?', now - 86400e3);
     const used = this.all('SELECT COUNT(*) AS n FROM asks WHERE uid = ? AND ts >= ?', uid, day)[0].n;
     if (used >= perDay) return { stop: 'person' };

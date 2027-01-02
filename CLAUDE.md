@@ -22,7 +22,7 @@
 - `js/guide.js`, `img/guide/*.png` — 사이트의 사용 설명서 페이지(`#/guide`)와 캡쳐본. 포인트 숫자 · 가격은 실제 값을 불러와 보여준다. 기능이 바뀌면 글 · 그림을 같이 고친다. 봇의 `/설명서`는 이 페이지 링크만 올린다
 - `js/late.js`, `bot/src/late.js` — 지각비 탭(`#/late`: 제보 · 장부 · 내역)과 API(`/late/list` 누구나, `/late/img` 등록 선수, `/late/report` 등록 선수, `/late/del`, `/late/admin` 관리자). 요금표는 `js/core.js`의 `LATE_RULES` · `lateFee`
 - `bot/src/ask.js` — 디스코드 `/질문`: Claude Haiku 가 조회 전용 도구(`TOOLS`)로 기록을 찾아보고 답한다. 지표 표 `METRICS`는 `js/app.js`의 `STATS`와 같은 계산이므로 한쪽을 바꾸면 같이 바꾼다
-- `js/chat.js` — 사이트 오른쪽 아래 💬 대화창 (`GET/POST /ask`, 붐스닥과 같은 디스코드 로그인). 봇의 `/gspi/state`가 `ask: true`일 때만 버튼이 보인다
+- `js/chat.js` — 사이트 챗봇 탭(`#/chat`, 전체 화면. `GET/POST /ask`, 붐스닥과 같은 디스코드 로그인). 쓰던 글이 지워지지 않게 `#app` 밖에 그리고 `sync(on)`으로 켜고 끈다
 - `bot/src/bank.js` — 포인트 · 거래 기록 저장소 (Durable Object `Bank`, SQLite. 모든 변화가 `ledger` 한 표에 쌓임)
 - `bot/test.mjs`, `bot/fixtures/` — 봇 테스트와 샘플 데이터
 - `data/players.json`, `data/matches.json`, `data/rulesets.json` — 실제 기록 (원본)
@@ -96,3 +96,4 @@
 - 2027-01-02: 디스코드 `/질문` 추가 (사용자 요청, 모델은 Haiku로 사용자가 정함) — `bot/src/ask.js`. 공식 SDK `@anthropic-ai/sdk`, 도구 10개(선수 · 순위 · 매치업 · 경기 목록 · 경기 상세 · 챔피언 · 레이팅 · 붐스닥 · 지각비 · 팀 짜기)는 모두 보기 전용. 등록 선수만, 한 사람 하루 30번 · 모두 합쳐 하루 $3(`ASK`), 15분 안이면 앞 질문 · 답을 이어서 보낸다. Worker 의 `waitUntil` 30초 제한 때문에 26초 안에 끝낸다. 쓴 토큰 · 비용은 bank 의 `asks` 표(질문 · 답 글은 하루 뒤 지움). 도구 입력 이름(키)은 API 규칙상 영문만 된다. 크레딧은 Max 구독의 월 $100 API 크레딧(매달 새로 들어오고 이월 안 됨).
 - 2027-01-02: `/질문` 봇 배포, 명령어 8개 재등록, 설명서 4번에 안내 추가.
 - 2027-01-02: 사이트 대화창 추가 (사용자 요청) — 디스코드 로그인한 등록 선수만, 하루 횟수는 디스코드 계정으로 세어 `/질문`과 합쳐 30번. 이어 묻기는 15분 안의 최근 3개까지(디스코드 · 사이트 공용). 대화는 브라우저 탭을 닫을 때까지만 기억(`sessionStorage`). 봇 배포함.
+- 2027-01-02: 떠 있는 💬 대화창을 없애고 전체 화면 챗봇 탭(`#/chat`)으로 바꿈 (사용자 요청). 대화는 이 브라우저(`localStorage`)에 남고 로그아웃하면 지움. "새 대화"는 `fresh: true`로 보내 앞 이야기를 잊는다.

@@ -611,6 +611,8 @@ assert.match(r.data.content, /🥇/);
   const w1 = await web(t3, { q: '사이트에서 이어서' }); assert.deepEqual([w1.a, w1.used], ['사이트 답', 2]);
   assert.match(got[1].messages[0].content, /디스코드에서 먼저/); assert.equal(got[1].messages.length, 3);
   await web(t3, { q: '셋' }); await web(t3, { q: '넷' }); await web(t3, { q: '다섯' }); assert.equal(got.at(-1).messages.length, 7, '앞 질문은 3개까지만 같이 보내요');
+  await web(t3, { q: '새로', fresh: true }); assert.equal(got.at(-1).messages.length, 1, '새 대화는 앞 이야기를 안 보내요');
+  await web(t3, { q: '이어서' }); assert.equal(got.at(-1).messages.length, 3);
   claude = () => { throw new Error('부르면 안 돼요'); };
   const w2 = await web(t2, { q: '더' }); assert.match(w2.a, /30번을 다 썼어요/); assert.equal(w2.used, 30);
   assert.equal((await (await worker.fetch(new Request('https://bot.test/gspi/state'), env, ctx)).json()).ask, true);

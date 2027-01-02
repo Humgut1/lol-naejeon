@@ -42,7 +42,8 @@ export function grabSession() {
   if (!q.get('s') && !q.get('e')) return;
   if (q.get('s')) { G.token = q.get('s'); localStorage.setItem(SKEY, G.token); G.at = 0; if (C) load(true); }
   if (q.get('e')) setTimeout(() => C.toast(q.get('e')), 300);
-  history.replaceState(null, '', location.pathname + path);
+  const back = sessionStorage.getItem('naejeon.back'); sessionStorage.removeItem('naejeon.back'); // 챗봇에서 로그인했으면 챗봇으로 돌아가요
+  history.replaceState(null, '', location.pathname + (q.get('s') && back === '#/chat' ? back : path));
 }
 
 /* ---------- 전적 화면에 붙는 "+N BP" ---------- */
