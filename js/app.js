@@ -4,6 +4,7 @@ import { readRofl } from './rofl.js';
 import * as GS from './gspi.js';
 import * as LT from './late.js';
 import * as CH from './chat.js';
+import * as SH from './shop.js';
 import { view as viewGuide } from './guide.js';
 const BOT = 'https://lol-naejeon-bot.jd-compare.workers.dev'; // 리플레이 결과를 받아 기록하는 봇 서버
 const KEY = 'naejeon.ticket'; // 디스코드 /리플레이 로 받은 올리기 링크의 표식
@@ -730,15 +731,15 @@ function viewRules() {
 }
 
 /* ---------- 라우팅 · 이벤트 ---------- */
-const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), late: () => LT.view(), chat: () => '' /* chat.js 가 #app 밖에 따로 그려요 */, admin: () => GS.viewAdmin(), guide: () => viewGuide({ esc, btn, state: GS.publicState() }) };
-const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') || t.startsWith('vs/') ? 'matches' : t === 'admin' ? 'admin' : t.startsWith('gspi/') ? 'gspi' : VIEWS[t] ? t : 'team'; };
+const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), late: () => LT.view(), chat: () => '' /* chat.js 가 #app 밖에 따로 그려요 */, shop: () => SH.view(), admin: () => GS.viewAdmin(), guide: () => viewGuide({ esc, btn, state: GS.publicState() }) };
+const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') || t.startsWith('vs/') ? 'matches' : t === 'admin' ? 'admin' : t.startsWith('gspi/') ? 'gspi' : t.startsWith('shop/') ? 'shop' : VIEWS[t] ? t : 'team'; };
 const pageId = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? decodeURIComponent(t.slice(2)) : null; };
 function render() {
   const t = tab();
   const h = location.hash.replace('#/', '').split('?')[0];
-  $('#app').innerHTML = pageId() ? viewPlayer(pageId()) : h.startsWith('vs/') ? viewVs(...h.slice(3).split('/').map(decodeURIComponent)) : h.startsWith('gspi/') ? GS.view(h.slice(5)) : h === 'admin' ? GS.viewAdmin() : VIEWS[t]();
+  $('#app').innerHTML = pageId() ? viewPlayer(pageId()) : h.startsWith('vs/') ? viewVs(...h.slice(3).split('/').map(decodeURIComponent)) : h.startsWith('gspi/') ? GS.view(h.slice(5)) : h.startsWith('shop/') ? SH.view(h.slice(5)) : h === 'admin' ? GS.viewAdmin() : VIEWS[t]();
   document.querySelectorAll('#tabs a').forEach((a) => { a.classList.toggle('on', a.dataset.tab === t); if (a.dataset.tab === 'admin') a.hidden = !GS.isAdmin(); });
-  CH.sync(t === 'chat');
+  CH.sync(t === 'chat'); SH.sync(t === 'shop');
 }
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); }
 
@@ -782,7 +783,7 @@ const ACT = {
   wipe: () => { if (!confirm('이 브라우저에 저장한 경기 기록을 모두 지울까요?')) return false; S.local = []; saveLocal(); },
 };
 
-Object.assign(ACT, GS.ACT, LT.ACT);
+Object.assign(ACT, GS.ACT, LT.ACT, SH.ACT);
 
 document.addEventListener('click', (ev) => {
   if (ev.target.closest('[data-close]')) { $('#sheet').hidden = true; return; }
@@ -811,4 +812,4 @@ document.addEventListener('keydown', (ev) => {
 document.addEventListener('input', (ev) => { if (ev.target.id === 'q') $('#qlist').innerHTML = searchList(ev.target.value); });
 window.addEventListener('hashchange', () => { grabTicket(); GS.grabSession(); if (location.hash.startsWith('#/gspi')) GS.load(); $('#sheet').hidden = true; render(); window.scrollTo(0, 0); });
 
-load().then(() => { CH.init({ $, esc, toast }); render(); LT.init({ S, $, esc, toast, render, btn, chip, badge, BOT }); GS.init({ S, $, esc, toast, render, btn, chip, badge, BOT, onState: () => { const k = JSON.stringify(GS.publicState()?.mmr ?? null); if (k !== S.mmrKey) { S.mmrKey = k; compute(); } } }); }).catch((e) => { $('#app').innerHTML = `<p class="empty">데이터를 불러오지 못했어요 (${esc(e.message)})</p>`; });
+load().then(() => { CH.init({ $, esc, toast }); SH.init({ $, esc, toast, render, btn, chip }); render(); LT.init({ S, $, esc, toast, render, btn, chip, badge, BOT }); GS.init({ S, $, esc, toast, render, btn, chip, badge, BOT, onState: () => { const k = JSON.stringify(GS.publicState()?.mmr ?? null); if (k !== S.mmrKey) { S.mmrKey = k; compute(); } } }); }).catch((e) => { $('#app').innerHTML = `<p class="empty">데이터를 불러오지 못했어요 (${esc(e.message)})</p>`; });

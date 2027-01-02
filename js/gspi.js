@@ -42,8 +42,8 @@ export function grabSession() {
   if (!q.get('s') && !q.get('e')) return;
   if (q.get('s')) { G.token = q.get('s'); localStorage.setItem(SKEY, G.token); G.at = 0; if (C) load(true); }
   if (q.get('e')) setTimeout(() => C.toast(q.get('e')), 300);
-  const back = sessionStorage.getItem('naejeon.back'); sessionStorage.removeItem('naejeon.back'); // 챗봇에서 로그인했으면 챗봇으로 돌아가요
-  history.replaceState(null, '', location.pathname + (q.get('s') && back === '#/chat' ? back : path));
+  const back = sessionStorage.getItem('naejeon.back'); sessionStorage.removeItem('naejeon.back'); // 챗봇 · 상점에서 로그인했으면 보던 화면으로 돌아가요
+  history.replaceState(null, '', location.pathname + (q.get('s') && /^#\/(chat$|shop)/.test(back ?? '') ? back : path));
 }
 
 /* ---------- 전적 화면에 붙는 "+N BP" ---------- */
@@ -161,7 +161,7 @@ function ledgerRow(r, who = false) {
   const m = r.ref && C.S.matches.find((x) => x.id === r.ref), rule = m && C.S.R[m.ruleset];
   const what = r.kind === 'earn' && r.ref === 'start' ? '🎁 시작 포인트' : r.kind === 'earn' ? `${rule ? `${rule.emoji} ${C.esc(rule.name)}` : '내전'}<small>${C.esc(r.memo ?? '')}</small>`
     : r.kind === 'buy' || r.kind === 'sell' ? `${tk(r.ticker)?.name ?? r.ticker} ${r.kind === 'buy' ? '사기' : '팔기'}<small class="num">${sh(Math.abs(r.shares))}주 · 1주 ${n(r.price)}${r.memo ? ' · ' + C.esc(r.memo) : ''}</small>`
-    : r.kind === 'shop' ? `🎭 챗봇 캐릭터<small>${C.esc(r.memo ?? '')}</small>`
+    : r.kind === 'shop' ? `🛒 상점<small>${C.esc(r.memo ?? '')}</small>`
     : r.kind === 'liq' ? `💥 ${tk(r.ticker)?.name ?? r.ticker} 청산<small class="num">${sh(Math.abs(r.shares))}주가 사라졌어요</small>`
     : `관리자 ${r.amount >= 0 ? '지급' : '차감'}<small>${C.esc(r.memo ?? '')}</small>`;
   return `<div class="lrow"><span class="lw num">${when(r.ts)}</span><span class="lt">${who ? `<b>${C.esc(pname(r.pid))}</b> · ` : ''}${what}</span><b class="num ${r.amount >= 0 ? 'plus' : ''}">${sign(r.amount)}</b></div>`;

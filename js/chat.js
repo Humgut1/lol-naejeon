@@ -1,7 +1,6 @@
 // 챗봇 탭 (#/chat, 전체 화면). 디스코드 /질문 과 같은 봇 · 같은 하루 횟수를 써요. 로그인은 붐스닥과 같이 써요 (gspi.js).
 // 화면을 다시 그려도(render) 쓰던 글이 지워지지 않게 #app 밖에 따로 두고, 탭이 챗봇일 때만 보여줘요.
 import { api, me, token, publicState, loginBtn } from './gspi.js';
-import { CHARS } from './core.js';
 import * as AV from './avatar.js';
 
 const KEY = 'naejeon.chat'; // 이 브라우저에 남는 대화 { uid, log: [{ me, t }], fresh }. 로그아웃하거나 다른 사람이 로그인하면 지워요
@@ -14,7 +13,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ uid: H.uid
 // 답 꾸미기: 먼저 전부 글자로 바꾼 뒤(esc) 굵게 · 목록 · 우리 사이트 링크만 살려요
 export function pretty(text, esc, home = location.origin + location.pathname) {
   const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/https?:\/\/[^\s<)]*?(#\/[a-z]+(?:\/[\w%/-]*)?)/g, (m, hash) => (m.startsWith(esc(home)) ? `<a href="${hash}">${{ '#/late': '지각비 탭', '#/gspi': '붐스닥 탭', '#/guide': '설명서' }[hash] ?? '열어 보기'}</a>` : m));
+    .replace(/https?:\/\/[^\s<)]*?(#\/[a-z]+(?:\/[\w%/-]*)?)/g, (m, hash) => (m.startsWith(esc(home)) ? `<a href="${hash}">${{ '#/late': '지각비 탭', '#/gspi': '붐스닥 탭', '#/shop': '상점 탭', '#/guide': '설명서' }[hash] ?? '열어 보기'}</a>` : m));
   let out = '', ul = false;
   for (const raw of text.split('\n')) {
     const li = raw.match(/^\s*(?:[-•]|(\d+)\.)\s+(.*)/);
@@ -60,31 +59,14 @@ function speak(m) {
     step();
   });
 }
-/* ---------- 캐릭터 자리와 상점 ---------- */
+/* ---------- 캐릭터 자리 (사고 고르는 건 상점 탭 shop.js) ---------- */
 let last;
 function stage() {
-  const c = H.on ? char() : null, id = c?.id ?? null;
+  const c = H.on ? char() : null, id = c?.id ?? null, fit = me()?.chars?.wear?.[id] ?? null, key = `${id}/${fit}`;
   box.classList.toggle('has-ch', !!c);
-  if (!H.on || id === last) return;
-  last = id; const el = C.$('.ch-stage', box); el.classList.add('loading');
-  AV.stand(el, id).catch((e) => { last = undefined; C.toast(e.message); }).finally(() => el.classList.remove('loading'));
-}
-function shop(busy = '') {
-  const own = me().chars?.owned ?? [], on = me().chars?.on;
-  C.$('#sheet-content').innerHTML = `<h2>캐릭터 상점</h2><p class="sp-bal">쓸 수 있는 BP <b class="num">${me().bal.toLocaleString()}</b></p><div class="sp-list">${CHARS.map((c) => {
-    const has = own.includes(c.id), act = on === c.id ? ['off', '세워 둠 ✓', ''] : has ? ['set', '세우기', ''] : ['buy', `${c.price.toLocaleString()} BP`, me().bal < c.price ? 'disabled' : ''];
-    return `<div class="sp ${on === c.id ? 'on' : ''}"><img src="img/char/${c.id}.webp" alt="" loading="lazy"><b>${c.name}</b><small>${c.desc}</small><button data-sp="${act[0]}" data-id="${c.id}" ${busy || act[2] ? 'disabled' : ''} class="${act[0]}">${busy === c.id ? '잠깐만요…' : act[1]}</button></div>`;
-  }).join('')}</div><p class="sp-note">한 번 사면 계속 쓸 수 있어요. 캐릭터가 서 있으면 말투도 바뀌어요.</p><p class="sp-note">This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author’s sole discretion.</p>`;
-  C.$('#sheet').hidden = false;
-}
-async function shopAct(kind, id) {
-  const c = AV.charOf(id); shop(id);
-  try {
-    const r = await api('/gspi/shop', kind === 'buy' ? { buy: id } : { set: kind === 'set' ? id : null });
-    me().chars = { owned: r.owned, on: r.on }; me().bal = r.bal;
-    if (kind === 'off') shop(); else { C.$('#sheet').hidden = true; C.toast(kind === 'buy' ? `${c.name} 이(가) 왔어요!` : `${c.name} 을(를) 세웠어요`); }
-    draw();
-  } catch (e) { shop(); C.toast(e.message); }
+  if (!H.on || key === last) return;
+  last = key; const el = C.$('.ch-stage', box); el.classList.toggle('loading', !!id && AV.now() !== id);
+  AV.stand(el, id, { fit }).catch((e) => C.toast(e.message)).finally(() => el.classList.remove('loading'));
 }
 const count = (r) => { H.left = Math.max(0, r.perDay - r.used); };
 
@@ -110,6 +92,7 @@ export function sync(on) {
   H.on = on; box.hidden = !on; document.body.classList.toggle('chatting', on);
   AV.show(on);
   if (!on) return;
+  if (opened) last = undefined; // 상점에서 그림판을 쓰고 왔을 수 있어요
   if (me()?.pid && st?.ask && !H.asked) { H.asked = true; api('/ask').then((r) => { count(r); draw(); }).catch(() => { H.asked = false; }); }
   draw();
   if (opened) { const log = C.$('.ch-log', box); log.scrollTop = log.scrollHeight; focus(); }
@@ -118,14 +101,12 @@ export function init(ctx) {
   C = ctx;
   try { const o = JSON.parse(localStorage.getItem(KEY) ?? '{}'); H.uid = o.uid ?? null; H.log = Array.isArray(o.log) ? o.log : []; H.fresh = !!o.fresh; } catch { /* 깨진 값은 버려요 */ }
   C.$('#app').insertAdjacentHTML('afterend', `<section id="chat" class="chat" aria-label="내전 챗봇" hidden>
-      <div class="ch-stage" aria-hidden="true"></div><div class="ch-bar"><button class="ch-new">＋ 새 대화</button><button class="ch-shop">🎭 캐릭터</button></div>
+      <div class="ch-stage av" aria-hidden="true"></div><div class="ch-bar"><button class="ch-new">＋ 새 대화</button><a class="ch-shop" href="#/shop">🎭 캐릭터</a></div>
       <div class="ch-log"><div class="ch-in" aria-live="polite"></div></div>
       <form><div class="ch-box"><textarea rows="1" maxlength="200" placeholder="내전에 대해 무엇이든 물어보세요" aria-label="질문" enterkeyhint="send"></textarea><button class="ch-send" aria-label="보내기">↑</button></div><p class="ch-left"></p></form>
     </section>`);
   box = C.$('#chat'); input = C.$('textarea', box);
   C.$('.ch-new', box).onclick = () => { if (!H.busy) { H.log = []; H.fresh = true; save(); draw(); focus(); } };
-  C.$('.ch-shop', box).onclick = () => shop();
-  C.$('#sheet-content').addEventListener('click', (ev) => { const b = ev.target.closest('[data-sp]'); if (b) shopAct(b.dataset.sp, b.dataset.id); });
   C.$('.ch-log', box).addEventListener('click', () => { if (H.typed != null) H.typed = null; });
   const send = () => { if (H.busy || H.left === 0 || !input.value.trim()) return; const q = input.value; input.value = ''; ask(q); };
   C.$('form', box).onsubmit = (ev) => { ev.preventDefault(); send(); };

@@ -1,6 +1,6 @@
 // 건스피(모의 투자)와 BP(BOOMSPERS POINT): 디스코드 로그인, 거래, 관리자, 가격 갱신.
 // 포인트와 거래 기록은 bank.js(Durable Object)에 있고, 여기서는 누가 무엇을 할 수 있는지만 따져요.
-import { CHARS, TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT, BP_KO, MMR, MMR_KO, mmrConfig, POS, TIER_SEED } from '../../js/core.js';
+import { shopItem, TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT, BP_KO, MMR, MMR_KO, mmrConfig, POS, TIER_SEED } from '../../js/core.js';
 
 export const hasBank = (env) => !!env.BANK;
 export async function bank(env, op, args = {}) {
@@ -208,12 +208,14 @@ export async function handleGspi(request, env, deps) {
       if (!all && qty < minSh) return reply(400, { error: `최소 ${minSh}주부터 거래할 수 있어요` });
       return reply(200, await bank(env, 'trade', { pid: p.id, ticker: body.ticker, side: body.side, ...(all ? { all } : { shares: qty * 1e6 }), fee }));
     }
-    if (path === '/gspi/shop') { // 챗봇 캐릭터 사기 { buy } · 세우기 { set } (set: null = 치우기). 가격은 서버의 목록으로만 정해요
+    if (path === '/gspi/shop') { // 상점: 사기 { buy: '캐릭터' | '캐릭터/옷' } · 세우기 { set: '캐릭터', wear: '옷' | null } (set: null = 치우기). 가격은 서버의 목록으로만 정해요
       const p = await player();
       if (!p) return reply(403, { error: '내전 선수로 등록한 사람만 쓸 수 있어요' });
-      const c = CHARS.find((x) => x.id === (body.buy ?? body.set));
-      if (body.buy && !c) return reply(400, { error: '없는 캐릭터예요' });
-      return reply(200, body.buy ? await bank(env, 'shopBuy', { pid: p.id, id: c.id, name: c.name, price: c.price }) : await bank(env, 'shopSet', { pid: p.id, id: c?.id ?? null }));
+      const it = shopItem(body.buy ?? body.set);
+      if (body.buy != null) return it ? reply(200, await bank(env, 'shopBuy', { pid: p.id, id: it.id, name: it.fit ? `${it.char.name} · ${it.name}` : it.name, price: it.price })) : reply(400, { error: '없는 상품이에요' });
+      if (body.set != null && (!it || it.fit)) return reply(400, { error: '없는 캐릭터예요' });
+      if (body.wear != null && !shopItem(`${body.set}/${body.wear}`)) return reply(400, { error: '없는 옷이에요' });
+      return reply(200, await bank(env, 'shopSet', { pid: p.id, id: it?.id ?? null, wear: body.wear }));
     }
     if (path === '/gspi/order') { // 예약 취소
       const p = await player();

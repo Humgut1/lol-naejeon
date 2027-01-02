@@ -23,6 +23,7 @@
 - `js/late.js`, `bot/src/late.js` — 지각비 탭(`#/late`: 제보 · 장부 · 내역)과 API(`/late/list` 누구나, `/late/img` 등록 선수, `/late/report` 등록 선수, `/late/del`, `/late/admin` 관리자). 요금표는 `js/core.js`의 `LATE_RULES` · `lateFee`
 - `bot/src/ask.js` — 디스코드 `/질문`: Claude Haiku 가 조회 전용 도구(`TOOLS`)로 기록을 찾아보고 답한다. 지표 표 `METRICS`는 `js/app.js`의 `STATS`와 같은 계산이므로 한쪽을 바꾸면 같이 바꾼다
 - `js/chat.js` — 사이트 챗봇 탭(`#/chat`, 전체 화면. `GET/POST /ask`, 붐스닥과 같은 디스코드 로그인). 쓰던 글이 지워지지 않게 `#app` 밖에 그리고 `sync(on)`으로 켜고 끈다
+- `js/shop.js` — 상점 탭(`#/shop`, `#/shop/<캐릭터>[/<옷>]`): BP로 챗봇 캐릭터 · 옷 사기. 상품은 `js/core.js`의 `CHARS`(옷은 `fits`, 모델 값 `set`으로 갈아입힘), 그림은 `img/char/`. `js/avatar.js`가 Live2D를 그린다 (그림판 하나를 챗봇 · 상점이 돌려 씀). 봇 `/gspi/shop`: 산 것은 ledger 의 `shop` 줄(ref = `캐릭터` 또는 `캐릭터/옷`), 세운 것은 kv `char:<선수>`, 입은 옷은 kv `wear:<선수>`. 말투는 `bot/src/ask.js`의 `persona` · `takeMood`
 - `bot/src/bank.js` — 포인트 · 거래 기록 저장소 (Durable Object `Bank`, SQLite. 모든 변화가 `ledger` 한 표에 쌓임)
 - `bot/test.mjs`, `bot/fixtures/` — 봇 테스트와 샘플 데이터
 - `data/players.json`, `data/matches.json`, `data/rulesets.json` — 실제 기록 (원본)
@@ -42,7 +43,7 @@
 
 - [ ] 예전 6판을 같은 .rofl 파일로 다시 올려 새 항목 채우기 (사용자). 봇은 2026-12-16에 새 코드로 배포됨.
 - [ ] `/질문`: 배포함 (2027-01-02, 시크릿 `ANTHROPIC_API_KEY` 들어 있음). 실제 답 품질 · 비용 확인 (`/관리자` 답에 이번 달 사용량이 나온다).
-- [ ] 챗봇 캐릭터 상점 시험판 (개발 브랜치에만 있음, `main` · 봇 배포 전): `js/core.js`의 `CHARS`, `js/avatar.js`(Live2D 그리기), `js/chat.js`의 `shop` · `stage` · `speak`, 봇 `/gspi/shop`(산 것은 ledger 의 `shop` 줄, 세운 것은 kv `char:<선수>`), `bot/src/ask.js`의 `persona` · `takeMood`. 산 모델 파일(BOOTH 등)은 공개 저장소에 올리지 말 것 — 로그인한 사람에게 봇이 내려주는 방식으로.
+- [ ] 상점에 옷 여러 벌 모델 넣기: 후보 = BOOTH 우사네코 메모리의 무료 모델 2개(은발 4128929 · 금발 4128960, 0엔, 옷 4벌씩, 챗봇 · 웹 사용 허락, 파일 재배포 · AI 학습 금지). 사용자가 BOOTH 로그인으로 받아서 줘야 한다. 모델 파일은 공개 저장소에 올리지 말고 봇이 로그인한 사람에게만 내려주게 만들 것 (아직 없음).
 - [ ] `data/matches.json`이 1MB를 넘으면(한 판 약 4.3KB, 230판쯤) 봇의 GitHub 읽기(`gh` · `read`, contents API)가 내용을 못 받는다. 그 전에 raw 방식으로 바꿀 것 (2027-01-02 현재 41판, 177KB).
 - [ ] `js/app.js`의 `sampleBanner`는 샘플 데이터를 지운 뒤로 쓰이지 않는다.
 
@@ -98,3 +99,4 @@
 - 2027-01-02: `/질문` 봇 배포, 명령어 8개 재등록, 설명서 4번에 안내 추가.
 - 2027-01-02: 사이트 대화창 추가 (사용자 요청) — 디스코드 로그인한 등록 선수만, 하루 횟수는 디스코드 계정으로 세어 `/질문`과 합쳐 30번. 이어 묻기는 15분 안의 최근 3개까지(디스코드 · 사이트 공용). 대화는 브라우저 탭을 닫을 때까지만 기억(`sessionStorage`). 봇 배포함.
 - 2027-01-02: 떠 있는 💬 대화창을 없애고 전체 화면 챗봇 탭(`#/chat`)으로 바꿈 (사용자 요청). 대화는 이 브라우저(`localStorage`)에 남고 로그아웃하면 지움. "새 대화"는 `fresh: true`로 보내 앞 이야기를 잊는다.
+- 2027-01-02: 상점 탭 추가 (사용자 요청) — 무료 공식 Live2D 캐릭터 3종(마오 · 하루 · 히요리, 각 5,000 BP), 상품 진열 · 움직이는 미리보기 · 구매 확인 · 보관함. 공식 샘플은 출처 문구 필수(상점 아래), 소리 데이터 사용 금지, 히요리는 디자인 변경 금지. 옷 따로 팔기 기능은 만들어 뒀고 파는 옷은 아직 없다. 환경 허용 호스트에 `cubism.live2d.com` · `www.live2d.com` · `docs.live2d.com` · `booth.pm` · `booth.pximg.net` · `opengameart.org` 추가.
