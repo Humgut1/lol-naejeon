@@ -297,15 +297,20 @@ export class Bank {
   }
   /* ---------- 챗봇 캐릭터: 산 것은 ledger 의 shop 줄 (ref = 캐릭터), 세워 둔 것은 kv char:<선수> ---------- */
   // owned = 산 상품 번호들('캐릭터', '캐릭터/옷'), on = 챗봇에 세운 캐릭터, wear = 캐릭터마다 입은 옷 (없으면 기본 옷)
-  chars(pid) { return { owned: this.all("SELECT DISTINCT ref FROM ledger WHERE pid = ? AND kind = 'shop'", pid).map((r) => r.ref), on: this.kv('char:' + pid), wear: this.kv('wear:' + pid) ?? {} }; }
-  op_shopBuy({ pid, id, name, price }) {
+  chars(pid) { return { owned: this.all("SELECT DISTINCT ref FROM ledger WHERE pid = ? AND kind = 'shop'", pid).map((r) => r.ref), on: this.kv('char:' + pid), wear: this.kv('wear:' + pid) ?? {}, free: this.free(pid) }; }
+  // 첫 구매 쿠폰: 한 사람에 캐릭터 1장(char) · 옷이나 소품 1장(fit). kv coupon:<선수> 에는 쓴 것만 적어요
+  free(pid) { const used = this.kv('coupon:' + pid) ?? {}; return { char: !used.char, fit: !used.fit }; }
+  op_shopBuy({ pid, id, name, price, coupon = false }) {
     const { owned } = this.chars(pid), [char, fit] = id.split('/');
     if (owned.includes(id)) bad('이미 가지고 있는 상품이에요');
     if (fit && !owned.includes(char)) bad('캐릭터를 먼저 사야 해요');
-    const p = int(price), b = this.bal(pid);
+    const kind = fit ? 'fit' : 'char';
+    if (coupon && !this.free(pid)[kind]) bad('이미 쓴 쿠폰이에요');
+    const p = coupon ? 0 : int(price), b = this.bal(pid);
     if (p < 0) bad('가격이 이상해요');
-    if (b < p) bad(`BP가 ${(p - b).toLocaleString()} 모자라요`);
-    this.run('INSERT INTO ledger (pid, ts, kind, amount, ref, memo) VALUES (?, ?, ?, ?, ?, ?)', pid, Date.now(), 'shop', -p, id, name);
+    if (!coupon && b < p) bad(`BP가 ${(p - b).toLocaleString()} 모자라요`);
+    this.run('INSERT INTO ledger (pid, ts, kind, amount, ref, memo) VALUES (?, ?, ?, ?, ?, ?)', pid, Date.now(), 'shop', -p, id, coupon ? `${name} · 첫 구매 쿠폰` : name);
+    if (coupon) this.op_kvSet({ k: 'coupon:' + pid, v: { ...this.kv('coupon:' + pid), [kind]: id } });
     return this.op_shopSet({ pid, id: char, wear: fit ?? null });
   }
   op_shopSet({ pid, id, wear }) {
