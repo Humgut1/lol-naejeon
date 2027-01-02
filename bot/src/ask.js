@@ -221,6 +221,8 @@ const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 const persona = (c, mood) => `지금은 아래 캐릭터로 답한다. 말투만 캐릭터를 따르고, 숫자와 사실에 대한 규칙은 위와 똑같이 지킨다.
 캐릭터: ${c.tone}${mood ? `\n지금 기분은 "${MOODS[mood]}"으로 정해져 있다. 이 기분이 말투에 드러나게 답한다. 사실을 바꾸거나 사람을 깎아내리지는 않는다.` : ''}
 답의 맨 앞에 지금 기분을 [${Object.values(MOODS).join('|')}] 가운데 하나로 적는다. 예: [기쁨] ...`;
+// 디스코드는 캐릭터 말투를 쓰지 않아요 (사용자 결정). 사이트에서 캐릭터와 하던 이야기를 이어 물어도 물들지 않게
+const PLAIN = '앞의 답이 캐릭터 말투였더라도 따라 하지 말고, 평소의 말투로 답한다. 기분 표시도 적지 않는다.';
 export function takeMood(a) { // "[기쁨] 답" → { mood: 'joy', a: '답' }
   const m = a.match(/^\s*\[([^\]\n]{1,6})\]\s*/), k = m && Object.keys(MOODS).find((x) => MOODS[x] === m[1].trim());
   return k ? { mood: k, a: a.slice(m[0].length) } : { mood: 'calm', a };
@@ -232,7 +234,7 @@ async function talk(env, c, me, q, prev, use, started, char, mood) {
     ...prev.flatMap((p) => [{ role: 'user', content: p.q }, { role: 'assistant', content: p.a }]),
     { role: 'user', content: `오늘: ${today} (${WEEK[new Date(now + KST).getUTCDay()]}요일)\n질문한 사람: ${me.name}\n질문: ${q}` },
   ];
-  const system = [{ type: 'text', text: systemPrompt(c.all, env.SITE_URL), cache_control: { type: 'ephemeral' } }, ...(char ? [{ type: 'text', text: persona(char, mood) }] : [])];
+  const system = [{ type: 'text', text: systemPrompt(c.all, env.SITE_URL), cache_control: { type: 'ephemeral' } }, ...(char ? [{ type: 'text', text: persona(char, mood) }] : prev.length ? [{ type: 'text', text: PLAIN }] : [])];
   for (let n = 1; ; n++) {
     const spent = Date.now() - started, last = n >= ASK.rounds || spent > ASK.soft; // 마지막에는 도구를 막아서 찾은 데까지로 답하게 해요
     const res = await client.messages.create({ model: MODEL, max_tokens: ASK.maxTokens, output_config: { effort: 'low' }, system, tools: toolDefs, tool_choice: { type: last ? 'none' : 'auto' }, messages },

@@ -645,6 +645,8 @@ assert.match(r.data.content, /🥇/);
   const feel = async (mood) => (await worker.fetch(new Request('https://bot.test/ask', { method: 'POST', headers: { authorization: 'Bearer ' + tok }, body: JSON.stringify({ q: '안녕', char: 'tst', mood }) }), { ...env2, ANTHROPIC_API_KEY: 'sk-test' }, ctx)).json();
   assert.deepEqual([(await feel('angry')).a, (await feel(null)).mood], ['네', 'joy']); await feel('constructor'); await feel({ x: 1 });
   assert.match(said[0], /지금 기분은 "분함"으로/); for (const x of said.slice(1)) { assert.match(x, /시험 말투/); assert.doesNotMatch(x, /지금 기분은/); }
+  await feel('joy'); await worker.fetch(new Request('https://bot.test/ask', { method: 'POST', headers: { authorization: 'Bearer ' + tok }, body: JSON.stringify({ q: '캐릭터 없이', mood: 'angry' }) }), { ...env2, ANTHROPIC_API_KEY: 'sk-test' }, ctx);
+  assert.match(said.at(-1), /평소의 말투로/); assert.doesNotMatch(said.at(-1), /시험 말투|지금 기분은/);
   // 공개하면 안 되는 모델: 등록한 선수가 받은 주소로만, 정해진 파일만
   Object.assign(CHARS.at(-1), { priv: true, model: 'tst/a.model3.json' });
   const files = { 'tst/a.model3.json': '{}', 'tst/tex/t_0.png': 'PNG', 'mao/x.json': '{}', 'tst/note.txt': 'x' };
