@@ -298,6 +298,13 @@ const FILL_VER = 2;
 export async function onCron(env, deps, at) {
   if (!hasBank(env)) return;
   const slow = !at || new Date(at).getUTCMinutes() % 10 === 0;
+  if (!(await bank(env, 'kvGet', { k: 'giftAdmin1' })).v) { // 한 번만: 관리자가 시험해 보게 상점 상품을 모두 줘요 (사용자 요청 2027-01-02)
+    try {
+      const items = CHARS.flatMap((c) => [c.id, ...(c.fits ?? []).map((f) => `${c.id}/${f.id}`)]);
+      for (const p of (await deps.read(env, 'players')).data.filter((x) => x.discordId && isAdmin(env, x.discordId))) console.log('상품 주기', JSON.stringify(await bank(env, 'shopGift', { pid: p.id, items, memo: '관리자 시험용' })));
+      await bank(env, 'kvSet', { k: 'giftAdmin1', v: Date.now() });
+    } catch (e) { console.log('상품 주기 실패', e.message); }
+  }
   if (!slow) { /* 빠른 갱신만 */ } else if (!(await bank(env, 'kvGet', { k: 'earnInit4' })).v) {
     const all = await deps.loadAll(env);
     await syncEarn(env, all.matches, all.R, { all: true, players: all.players });

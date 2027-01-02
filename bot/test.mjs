@@ -647,10 +647,23 @@ assert.match(r.data.content, /🥇/);
   assert.match(said[0], /지금 기분은 "분함"으로/); for (const x of said.slice(1)) { assert.match(x, /시험 말투/); assert.doesNotMatch(x, /지금 기분은/); }
   await feel('joy'); await worker.fetch(new Request('https://bot.test/ask', { method: 'POST', headers: { authorization: 'Bearer ' + tok }, body: JSON.stringify({ q: '캐릭터 없이', mood: 'angry' }) }), { ...env2, ANTHROPIC_API_KEY: 'sk-test' }, ctx);
   assert.match(said.at(-1), /평소의 말투로/); assert.doesNotMatch(said.at(-1), /시험 말투|지금 기분은/);
+  // 디스코드도 세워 둔 캐릭터가 이름을 달고 답하고, 사이트 대화와 이어져요. 치우면 원래대로
+  { const { answer } = await import('./src/ask.js'), e3 = { ...env2, ANTHROPIC_API_KEY: 'sk-test' }, load = async () => ({ players: JSON.parse(files.players.text), matches: [], rulesets: [], R: {} }), turns = [], was = claude;
+    claude = (b) => { turns.push(b.messages.length); return was(b); };
+    await shop({ set: 'tst' }); assert.equal(await answer(e3, { uid: '1003', q: '디스코드에서', load }), '🎭 **시험**\n네'); assert.match(said.at(-1), /시험 말투/); assert.ok(turns.at(-1) > 1, '사이트 대화에 이어서 답해요');
+    await shop({ set: null }); assert.equal(await answer(e3, { uid: '1003', q: '혼자', load }), '[기쁨] 네'); assert.match(said.at(-1), /평소의 말투로/);
+    assert.match(await answer(e3, { uid: '424242', q: '나', load }), /^내전 선수로 등록한/); await shop({ set: 'tst' }); }
+  // 관리자에게 상품 모두 주기: 안 가진 것만, BP는 그대로, 한 번만
+  { const { onCron } = await import('./src/gspi.js'), me3 = JSON.parse(files.players.text).find((p) => p.discordId === '1003'), other = JSON.parse(files.players.text).find((p) => p.discordId === '1002');
+    const e4 = { ...env2, ADMIN_IDS: '1003' }, deps = { read: async () => ({ data: JSON.parse(files.players.text) }), loadAll: async () => ({ players: [], matches: [], R: {} }) }, one = Date.UTC(2027, 0, 2, 0, 1);
+    const op = async (o) => (await bank.fetch(new Request('http://x', { method: 'POST', body: JSON.stringify(o) }))).json(), sum = () => db.prepare('SELECT SUM(amount) AS s FROM ledger WHERE pid = ?').get(me3.id).s, b0 = sum(), on0 = (await op({ op: 'chars', pid: me3.id })).on;
+    await onCron(e4, deps, one); const all = CHARS.flatMap((c) => [c.id, ...(c.fits ?? []).map((f) => `${c.id}/${f.id}`)]), c3 = await op({ op: 'chars', pid: me3.id });
+    assert.deepEqual([...c3.owned].sort(), [...all].sort()); assert.equal(sum(), b0); assert.equal(c3.on, on0); assert.deepEqual((await op({ op: 'chars', pid: other.id })).owned, []);
+    const rows = () => db.prepare("SELECT COUNT(*) AS n FROM ledger WHERE kind = 'shop'").get().n, n0 = rows(); await onCron(e4, deps, one); assert.equal(rows(), n0); }
   // 공개하면 안 되는 모델: 등록한 선수가 받은 주소로만, 정해진 파일만
   Object.assign(CHARS.at(-1), { priv: true, model: 'tst/a.model3.json' });
-  const files = { 'tst/a.model3.json': '{}', 'tst/tex/t_0.png': 'PNG', 'mao/x.json': '{}', 'tst/note.txt': 'x' };
-  env2.MODELS = { get: async (k) => (k in files ? new Blob([files[k]]).stream() : null) };
+  const blobs = { 'tst/a.model3.json': '{}', 'tst/tex/t_0.png': 'PNG', 'mao/x.json': '{}', 'tst/note.txt': 'x' };
+  env2.MODELS = { get: async (k) => (k in blobs ? new Blob([blobs[k]]).stream() : null) };
   const get = async (p) => { const x = await worker.fetch(new Request('https://bot.test' + p, { headers: { origin: 'https://example.test' } }), env2, ctx); return { status: x.status, text: await x.text(), h: x.headers }; };
   const askBase = async (t) => { const x = await worker.fetch(new Request('https://bot.test/gspi/model', { method: 'POST', headers: { authorization: 'Bearer ' + t }, body: '{}' }), env2, ctx); return { status: x.status, ...(await x.json()) }; };
   const { base } = await askBase(tok); assert.match(base, /^\/gspi\/model\/1003\.\d+\.\w{40}\/$/);

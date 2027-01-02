@@ -317,6 +317,12 @@ export class Bank {
     return { ...this.chars(pid), bal: this.bal(pid) };
   }
   op_chars({ pid }) { return this.chars(pid); }
+  // 관리자가 상품을 그냥 줄 때: 안 가진 것만 0 BP 로 넣어요
+  op_shopGift({ pid, items, memo }) {
+    const { owned } = this.chars(pid), add = items.filter((id) => !owned.includes(id));
+    for (const id of add) this.run('INSERT INTO ledger (pid, ts, kind, amount, ref, memo) VALUES (?, ?, ?, 0, ?, ?)', pid, Date.now(), 'shop', id, memo);
+    return { n: add.length };
+  }
   // 미등록 선수 기록을 본인 기록으로 합칠 때 포인트도 같이 옮겨요.
   op_move({ from, to }) { this.run('UPDATE ledger SET pid = ? WHERE pid = ?', to, from); }
   op_ledger({ limit = 200 }) { return { rows: this.all('SELECT id, pid, ts, kind, amount, ticker, shares, price, ref, memo, by FROM ledger ORDER BY ts DESC, id DESC LIMIT ?', Math.min(500, int(limit))) }; }

@@ -221,7 +221,7 @@ const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 const persona = (c, mood) => `지금은 아래 캐릭터로 답한다. 말투만 캐릭터를 따르고, 숫자와 사실에 대한 규칙은 위와 똑같이 지킨다.
 캐릭터: ${c.tone}${mood ? `\n지금 기분은 "${MOODS[mood]}"으로 정해져 있다. 이 기분이 말투에 드러나게 답한다. 사실을 바꾸거나 사람을 깎아내리지는 않는다.` : ''}
 답의 맨 앞에 지금 기분을 [${Object.values(MOODS).join('|')}] 가운데 하나로 적는다. 예: [기쁨] ...`;
-// 디스코드는 캐릭터 말투를 쓰지 않아요 (사용자 결정). 사이트에서 캐릭터와 하던 이야기를 이어 물어도 물들지 않게
+// 캐릭터를 치운 뒤에 이어 물으면 앞 답의 캐릭터 말투에 물들지 않게
 const PLAIN = '앞의 답이 캐릭터 말투였더라도 따라 하지 말고, 평소의 말투로 답한다. 기분 표시도 적지 않는다.';
 export function takeMood(a) { // "[기쁨] 답" → { mood: 'joy', a: '답' }
   const m = a.match(/^\s*\[([^\]\n]{1,6})\]\s*/), k = m && Object.keys(MOODS).find((x) => MOODS[x] === m[1].trim());
@@ -258,13 +258,14 @@ function sorry(e) {
   return '⚠️ 답을 가져오지 못했어요. 잠시 뒤 다시 물어봐 주세요.';
 }
 
-export async function answer(env, opts) { return (await answerAs(env, opts)).a; }
-// 사이트는 캐릭터(char)와 기분(mood)도 같이 써요
-async function answerAs(env, { uid, q, load, fresh = false, char = null, mood = null }) {
+// 디스코드: 챗봇에 세워 둔 캐릭터가 그대로 답하고, 누가 답했는지 이름을 적어요
+export async function answer(env, opts) { const r = await answerAs(env, { ...opts, standing: true }); return (r.who ? `🎭 **${r.who}**\n` : '') + r.a; }
+// 사이트는 캐릭터(char)와 기분(mood)을 골라 보내요. standing = 세워 둔 캐릭터를 찾아서 써요
+async function answerAs(env, { uid, q, load, fresh = false, char = null, mood = null, standing = false }) {
   const started = Date.now(), all = await load();
   const me = all.players.find((p) => p.discordId === uid);
   if (!me) return { a: '내전 선수로 등록한 사람만 물어볼 수 있어요. `/등록` 을 먼저 해주세요.' };
-  if (char && !(await bank(env, 'chars', { pid: me.id })).owned.includes(char.id)) char = null; // 산 캐릭터만
+  if (char || standing) { const c = await bank(env, 'chars', { pid: me.id }); if (standing) char = CHARS.find((x) => x.id === c.on) ?? null; if (char && !c.owned.includes(char.id)) char = null; } // 산 캐릭터만
   const s = await bank(env, 'askStart', { uid, q, perDay: ASK.perDay, usdDay: ASK.usdDay, day: kstStart(started), keep: ASK.keep, fresh });
   if (s.stop === 'person') return { a: `오늘 질문 ${ASK.perDay}번을 다 썼어요. 밤 12시가 지나면 다시 물어볼 수 있어요.` };
   if (s.stop === 'all') return { a: '오늘 쓸 수 있는 질문 비용을 모두 썼어요. 밤 12시가 지나면 다시 물어볼 수 있어요.' };
@@ -277,7 +278,7 @@ async function answerAs(env, { uid, q, load, fresh = false, char = null, mood = 
   } catch (e) { out = { msg: sorry(e) }; }
   const a = out.a && (out.a.length > 1600 ? out.a.slice(0, 1600) + '…' : out.a);
   await bank(env, 'askDone', { id: s.id, a: a ?? null, ...use, usd: costOf(use) });
-  return { a: a ?? out.msg, mood: out.mood };
+  return { a: a ?? out.msg, mood: out.mood, who: a && char ? char.name : undefined };
 }
 
 // 사이트 대화창: 디스코드로 로그인한 사람이 묻고 답을 받아요. 횟수는 디스코드 계정으로 세니 /질문 과 합쳐져요.
