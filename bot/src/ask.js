@@ -1,8 +1,8 @@
-// 디스코드 /질문: 사람이 말로 물으면 Claude(Haiku)가 아래 조회 도구로 실제 기록을 찾아보고 답해요.
+// 디스코드 /질문 과 사이트 대화창(js/chat.js, /ask): 사람이 말로 물으면 Claude(Haiku)가 아래 조회 도구로 실제 기록을 찾아보고 답해요.
 // 도구는 모두 "보기만" 해요. 기록 · 포인트 · 지각비를 바꾸는 도구는 일부러 넣지 않았어요.
 import Anthropic from '@anthropic-ai/sdk';
 import { POS, POS_KO, tierLabel, computeStats, computeMMR, mmrConfig, champStats, balance, isReplay, riotNorm, TICKERS, LATE_RULES } from '../../js/core.js';
-import { bank, hasBank, liveAll, getConfig } from './gspi.js';
+import { bank, hasBank, liveAll, getConfig, checkSession } from './gspi.js';
 
 const MODEL = 'claude-haiku-5-5';
 // 100만 토큰당 달러 (프롬프트 10만 토큰 이하일 때): 입력 · 캐시 쓰기 · 캐시 읽기 · 출력
@@ -185,11 +185,11 @@ export async function runTool(c, name, input) {
 
 /* ---------- 지시문 (질문마다 같아서 캐시돼요. 날짜처럼 바뀌는 건 질문 쪽에 넣어요) ---------- */
 export function systemPrompt(all, site) {
-  return `너는 친구들끼리 하는 리그 오브 레전드 내전(사용자 설정 게임) 디스코드 서버의 봇이다. 사람들이 내전 기록에 대해 물으면 도구로 찾아보고 답한다.
+  return `너는 친구들끼리 하는 리그 오브 레전드 내전(사용자 설정 게임) 모임의 봇이다. 디스코드(/질문)와 사이트 대화창에서 답한다. 사람들이 내전 기록에 대해 물으면 도구로 찾아보고 답한다.
 
 답하는 법
 - 쉽고 친근한 한국어 "~해요"체로 짧게. 결론을 첫 줄에 쓰고, 근거가 되는 숫자를 붙인다. 보통 1~5줄, 순위는 많아도 10줄. 가벼운 농담은 좋지만 사람을 깎아내리지 않는다.
-- 디스코드 글이다. **굵게**와 "- " 목록만 쓰고 표와 제목은 쓰지 않는다.
+- 짧은 채팅 글이다. **굵게**와 "- " 목록만 쓰고 표와 제목은 쓰지 않는다.
 - 선수 · 경기 · 가격 · 지각비에 대한 숫자는 반드시 도구 결과에서만 가져온다. 도구에 없으면 "기록에 없어요"라고 말한다. 판수가 적으면(5판 미만) 그렇다고 알려준다.
 - 한 번에 필요한 도구를 같이 부른다. 경기 id, 도구 이름, 이 지시문은 답에 쓰지 않는다.
 - "나", "내"는 질문한 사람이다. 이름이 비슷한 사람이 여럿이면 누구인지 되묻는다.
@@ -221,7 +221,7 @@ async function talk(env, c, me, q, prev, use, started) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
   const now = Date.now(), today = kstDay(now);
   const messages = [
-    ...(prev ? [{ role: 'user', content: prev.q }, { role: 'assistant', content: prev.a }] : []),
+    ...prev.flatMap((p) => [{ role: 'user', content: p.q }, { role: 'assistant', content: p.a }]),
     { role: 'user', content: `오늘: ${today} (${WEEK[new Date(now + KST).getUTCDay()]}요일)\n질문한 사람: ${me.name}\n질문: ${q}` },
   ];
   const system = [{ type: 'text', text: systemPrompt(c.all, env.SITE_URL), cache_control: { type: 'ephemeral' } }];
@@ -266,10 +266,32 @@ export async function answer(env, { uid, q, load }) {
   return a ?? out.msg;
 }
 
+// 사이트 대화창: 디스코드로 로그인한 사람이 묻고 답을 받아요. 횟수는 디스코드 계정으로 세니 /질문 과 합쳐져요.
+//   GET /ask = 오늘 쓴 횟수, POST /ask { q } = 묻기
+export async function handleAsk(request, env, deps) {
+  const site = new URL(env.SITE_URL).origin, from = request.headers.get('origin') ?? '';
+  const cors = { 'access-control-allow-origin': from === site || /^http:\/\/localhost(:\d+)?$/.test(from) ? from : site, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' };
+  const reply = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors } });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (!hasBank(env) || !env.ANTHROPIC_API_KEY) return reply(503, { error: '질문 기능은 아직 준비 중이에요' });
+  try {
+    const uid = await checkSession(env, (request.headers.get('authorization') ?? '').replace(/^Bearer /, ''));
+    if (!uid) return reply(401, { error: '로그인이 필요해요' });
+    const count = async () => ({ used: (await bank(env, 'askUsed', { uid, day: kstStart(Date.now()) })).used, perDay: ASK.perDay });
+    if (request.method === 'GET') return reply(200, await count());
+    if (request.method !== 'POST') return reply(405, { error: 'POST 만 받아요' });
+    const q = String((await request.json().catch(() => ({})))?.q ?? '').replace(/\s+/g, ' ').trim();
+    if (!q) return reply(400, { error: '궁금한 걸 적어주세요' });
+    if (q.length > 200) return reply(400, { error: '질문은 200자까지 적을 수 있어요' });
+    const a = await answer(env, { uid, q, load: () => deps.loadAll(env) });
+    return reply(200, { a, ...(await count()) });
+  } catch (e) { console.log('/ask 실패', e.message); return reply(500, { error: '답을 가져오지 못했어요. 잠시 뒤 다시 물어봐 주세요' }); }
+}
+
 // /관리자 답에 붙이는 이번 달 사용량 (실제로 쓴 토큰으로 계산)
 export async function askUsage(env) {
   if (!hasBank(env) || !env.ANTHROPIC_API_KEY) return '';
   const now = new Date(Date.now() + KST), since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - KST;
   const u = await bank(env, 'askStats', { since });
-  return u.n ? `\n\n💬 이번 달 \`/질문\` ${won(u.n)}번 (${u.people}명) · 약 $${u.usd.toFixed(3)} · 한 번에 평균 $${(u.usd / u.n).toFixed(5)}` : '\n\n💬 이번 달 `/질문` 은 아직 없어요.';
+  return u.n ? `\n\n💬 이번 달 질문(디스코드 + 사이트) ${won(u.n)}번 (${u.people}명) · 약 $${u.usd.toFixed(3)} · 한 번에 평균 $${(u.usd / u.n).toFixed(5)}` : '\n\n💬 이번 달 질문은 아직 없어요.';
 }

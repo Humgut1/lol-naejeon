@@ -189,7 +189,7 @@ export class Bank {
     const used = this.all('SELECT COUNT(*) AS n FROM asks WHERE uid = ? AND ts >= ?', uid, day)[0].n;
     if (used >= perDay) return { stop: 'person' };
     if (this.all('SELECT COALESCE(SUM(usd), 0) AS s FROM asks WHERE ts >= ?', day)[0].s >= usdDay) return { stop: 'all' };
-    const prev = this.all('SELECT q, a FROM asks WHERE uid = ? AND ts >= ? AND a IS NOT NULL ORDER BY id DESC LIMIT 1', uid, now - keep)[0] ?? null;
+    const prev = this.all('SELECT q, a FROM asks WHERE uid = ? AND ts >= ? AND a IS NOT NULL ORDER BY id DESC LIMIT 3', uid, now - keep).reverse(); // 이어 묻기: 최근 3개까지
     this.run('INSERT INTO asks (ts, uid, q) VALUES (?, ?, ?)', now, uid, q);
     return { id: this.all('SELECT MAX(id) AS id FROM asks')[0].id, used: used + 1, prev };
   }
@@ -198,6 +198,7 @@ export class Bank {
     if (!a && !(usd > 0)) this.run('DELETE FROM asks WHERE id = ?', id);
     else this.run('UPDATE asks SET a = ?, calls = ?, tin = ?, cr = ?, cw = ?, tout = ?, usd = ? WHERE id = ?', a, calls, tin, cr, cw, tout, usd, id);
   }
+  op_askUsed({ uid, day }) { return { used: this.all('SELECT COUNT(*) AS n FROM asks WHERE uid = ? AND ts >= ?', uid, day)[0].n }; }
   op_askStats({ since }) { return this.all('SELECT COUNT(*) AS n, COUNT(DISTINCT uid) AS people, COALESCE(SUM(usd), 0) AS usd, COALESCE(SUM(calls), 0) AS calls, COALESCE(SUM(tin + cr + cw), 0) AS tin, COALESCE(SUM(tout), 0) AS tout FROM asks WHERE ts >= ? AND usd > 0', since)[0]; }
 
   /* ---------- 거래 ---------- */

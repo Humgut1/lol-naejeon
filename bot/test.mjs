@@ -597,7 +597,23 @@ assert.match(r.data.content, /🥇/);
   await ask('또', '1002'); assert.match(lastMsg(), /30번을 다 썼어요/);
   // 관리자에게 이번 달 사용량
   env.ADMIN_IDS = [env.ADMIN_IDS, '1000'].filter(Boolean).join(',');
-  r = await send({ type: 2, data: { name: '관리자' } }); assert.match(r.data.content, /이번 달 `\/질문` \d+번 \(\d명\) · 약 \$0\.\d+/);
+  r = await send({ type: 2, data: { name: '관리자' } }); assert.match(r.data.content, /이번 달 질문\(디스코드 \+ 사이트\) \d+번 \(\d명\) · 약 \$0\.\d+/);
+  // 사이트 대화창: 로그인한 등록 선수만, 횟수 · 이어 묻기는 디스코드와 합쳐져요
+  const { sessionToken: stok } = await import('./src/gspi.js');
+  const web = async (token, body, method) => { const x = await worker.fetch(new Request('https://bot.test/ask', { method: method ?? (body ? 'POST' : 'GET'), headers: { origin: 'https://example.test', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }), env, ctx); return { status: x.status, cors: x.headers.get('access-control-allow-origin'), ...(x.status === 204 ? {} : await x.json()) }; };
+  const t3 = await stok(env, '1003'), t2 = await stok(env, '1002'), tx = await stok(env, '424242');
+  assert.equal((await web(null, null, 'OPTIONS')).status, 204); assert.equal((await web(null, { q: '안녕' })).status, 401); assert.equal((await web('1003.9999999999.aaaa', { q: '안녕' })).status, 401);
+  assert.deepEqual(await web(t3), { status: 200, cors: 'https://example.test', used: 0, perDay: 30 });
+  assert.equal((await web(t3, { q: '  ' })).status, 400); assert.equal((await web(t3, { q: 'ㄱ'.repeat(201) })).status, 400);
+  assert.match((await web(tx, { q: '나 누구' })).a, /등록한 사람만/);
+  const got = []; claude = (b) => { got.push(b); return res([{ type: 'text', text: '사이트 답' }], 'end_turn'); };
+  await ask('디스코드에서 먼저', '1003');
+  const w1 = await web(t3, { q: '사이트에서 이어서' }); assert.deepEqual([w1.a, w1.used], ['사이트 답', 2]);
+  assert.match(got[1].messages[0].content, /디스코드에서 먼저/); assert.equal(got[1].messages.length, 3);
+  await web(t3, { q: '셋' }); await web(t3, { q: '넷' }); await web(t3, { q: '다섯' }); assert.equal(got.at(-1).messages.length, 7, '앞 질문은 3개까지만 같이 보내요');
+  claude = () => { throw new Error('부르면 안 돼요'); };
+  const w2 = await web(t2, { q: '더' }); assert.match(w2.a, /30번을 다 썼어요/); assert.equal(w2.used, 30);
+  assert.equal((await (await worker.fetch(new Request('https://bot.test/gspi/state'), env, ctx)).json()).ask, true);
   db.prepare("INSERT INTO asks (ts, uid, usd) VALUES (?, 'x', 3)").run(Date.now());
   await ask('또', '1003'); assert.match(lastMsg(), /질문 비용을 모두 썼어요/);
 }

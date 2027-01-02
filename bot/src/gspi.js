@@ -169,7 +169,7 @@ export async function handleGspi(request, env, deps) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (!hasBank(env)) return reply(503, { error: '포인트 저장소가 아직 준비되지 않았어요' });
   try {
-    if (path === '/gspi/state') return reply(200, { ...(await bank(env, 'state')), config: await getConfig(env), mmr: mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v), live: await liveAll(env), grace: LIVE.grace, login: !!env.DISCORD_CLIENT_SECRET });
+    if (path === '/gspi/state') return reply(200, { ...(await bank(env, 'state')), config: await getConfig(env), mmr: mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v), live: await liveAll(env), grace: LIVE.grace, login: !!env.DISCORD_CLIENT_SECRET, ask: !!env.ANTHROPIC_API_KEY });
     // 종목토론방: 읽기는 누구나
     if (path === '/gspi/board' && request.method === 'GET') {
       const ticker = url.searchParams.get('ticker');
