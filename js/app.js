@@ -733,12 +733,15 @@ function viewRules() {
 /* ---------- 라우팅 · 이벤트 ---------- */
 const VIEWS = { team: viewTeam, matches: viewMatches, rank: viewRank, rules: viewRules, gspi: () => GS.view(), late: () => LT.view(), chat: () => '' /* chat.js 가 #app 밖에 따로 그려요 */, shop: () => SH.view(), admin: () => GS.viewAdmin(), guide: () => viewGuide({ esc, btn, state: GS.publicState() }) };
 const tab = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') || t.startsWith('vs/') ? 'matches' : t === 'admin' ? 'admin' : t.startsWith('gspi/') ? 'gspi' : t.startsWith('shop/') ? 'shop' : VIEWS[t] ? t : 'team'; };
+const HOME = ['team', 'matches', 'rank', 'late', 'rules']; // 위쪽 '내전' 메뉴로 묶은 화면. 왼쪽 사이드바(좁은 화면은 위쪽 줄)에서 골라요
 const pageId = () => { const t = location.hash.replace('#/', '').split('?')[0]; return t.startsWith('p/') ? decodeURIComponent(t.slice(2)) : null; };
 function render() {
   const t = tab();
   const h = location.hash.replace('#/', '').split('?')[0];
   $('#app').innerHTML = pageId() ? viewPlayer(pageId()) : h.startsWith('vs/') ? viewVs(...h.slice(3).split('/').map(decodeURIComponent)) : h.startsWith('gspi/') ? GS.view(h.slice(5)) : h.startsWith('shop/') ? SH.view(h.slice(5)) : h === 'admin' ? GS.viewAdmin() : VIEWS[t]();
-  document.querySelectorAll('#tabs a').forEach((a) => { a.classList.toggle('on', a.dataset.tab === t); if (a.dataset.tab === 'admin') a.hidden = !GS.isAdmin(); });
+  const home = HOME.includes(t); $('#side').hidden = !home; document.body.classList.toggle('inhouse', home);
+  document.querySelectorAll('#side a').forEach((a) => a.classList.toggle('on', a.dataset.tab === t));
+  document.querySelectorAll('#tabs a').forEach((a) => { a.classList.toggle('on', a.dataset.tab === (home ? 'home' : t)); if (a.dataset.tab === 'admin') a.hidden = !GS.isAdmin(); });
   CH.sync(t === 'chat'); SH.sync(t === 'shop');
 }
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); }

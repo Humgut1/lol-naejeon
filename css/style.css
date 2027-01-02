@@ -28,7 +28,7 @@ h1, h2, h3, p { margin: 0; }
 
 /* 상단바 + 탭 */
 .top { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--stroke); }
-.top-in { max-width: 1040px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 20px; height: 56px; }
+.top-in { max-width: 1240px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 20px; height: 56px; }
 .brand { font-weight: 800; font-size: 18px; white-space: nowrap; }
 .brand-mark { display: inline-block; transform: rotate(-12deg); }
 .tabs { display: flex; gap: 4px; margin-left: auto; }
@@ -43,6 +43,22 @@ h1, h2, h3, p { margin: 0; }
   .tabs a.on { background: none; }
   main { padding-bottom: 88px !important; }
 }
+
+#result { scroll-margin-top: 120px; }
+/* 내전 메뉴: 넓은 화면은 왼쪽 사이드바, 좁은 화면은 위쪽에 붙는 한 줄 */
+.side { display: flex; gap: 4px; } .side[hidden] { display: none; }
+.side a { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; font-weight: 600; color: var(--fg-sub); white-space: nowrap; }
+.side a:hover { background: var(--layer-2); } .side a.on { background: var(--carrot-weak); color: var(--carrot); }
+@media (min-width: 1200px) {
+  .inhouse .shell { display: grid; grid-template-columns: 176px minmax(0, 1040px); justify-content: center; align-items: start; gap: 8px; padding-left: 16px; }
+  .inhouse main { width: 100%; margin: 0; } .inhouse .legal { max-width: 1240px; padding-left: 216px; }
+  .side { position: sticky; top: 76px; margin-top: 20px; flex-direction: column; }
+}
+@media (max-width: 1199px) {
+  .side { position: sticky; top: 56px; z-index: 9; justify-content: center; padding: 6px 12px; background: var(--bg); border-bottom: 1px solid var(--stroke); overflow-x: auto; }
+  .side a { padding: 7px 14px; gap: 6px; }
+}
+@media (max-width: 640px) { .side { top: 48px; gap: 2px; } .side a { flex: 1; justify-content: center; padding: 8px 4px; font-size: 14px; } .side .ti { display: none; } }
 
 main { max-width: 1040px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
 .card { background: var(--bg); border: 1px solid var(--stroke); border-radius: var(--r); padding: 18px; }
@@ -571,7 +587,7 @@ button.atier { border: 0; background: none; text-align: left; align-items: flex-
 
 /* ---------- 챗봇 탭 (js/chat.js) ---------- */
 body.chatting { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); }
-body.chatting #app, body.chatting .legal { display: none; }
+body.chatting .shell, body.chatting .legal { display: none; }
 .chat { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; } .chat[hidden], .chat [hidden] { display: none; }
 .ch-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .ch-in { max-width: 760px; min-height: 100%; margin: 0 auto; padding: 28px 20px 20px; display: flex; flex-direction: column; gap: 24px; }

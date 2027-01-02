@@ -100,7 +100,7 @@ export function sync(on) {
 export function init(ctx) {
   C = ctx;
   try { const o = JSON.parse(localStorage.getItem(KEY) ?? '{}'); H.uid = o.uid ?? null; H.log = Array.isArray(o.log) ? o.log : []; H.fresh = !!o.fresh; } catch { /* 깨진 값은 버려요 */ }
-  C.$('#app').insertAdjacentHTML('afterend', `<section id="chat" class="chat" aria-label="내전 챗봇" hidden>
+  C.$('.shell').insertAdjacentHTML('afterend', `<section id="chat" class="chat" aria-label="내전 챗봇" hidden>
       <div class="ch-stage av" aria-hidden="true"></div><div class="ch-bar"><button class="ch-new">＋ 새 대화</button><a class="ch-shop" href="#/shop">🎭 캐릭터</a></div>
       <div class="ch-log"><div class="ch-in" aria-live="polite"></div></div>
       <form><div class="ch-box"><textarea rows="1" maxlength="200" placeholder="내전에 대해 무엇이든 물어보세요" aria-label="질문" enterkeyhint="send"></textarea><button class="ch-send" aria-label="보내기">↑</button></div><p class="ch-left"></p></form>
