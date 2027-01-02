@@ -613,6 +613,35 @@ assert.match(r.data.content, /🥇/);
   await web(t3, { q: '셋' }); await web(t3, { q: '넷' }); await web(t3, { q: '다섯' }); assert.equal(got.at(-1).messages.length, 7, '앞 질문은 3개까지만 같이 보내요');
   await web(t3, { q: '새로', fresh: true }); assert.equal(got.at(-1).messages.length, 1, '새 대화는 앞 이야기를 안 보내요');
   await web(t3, { q: '이어서' }); assert.equal(got.at(-1).messages.length, 3);
+  // 기억하기: 켜면 메모를 적고 꺼내 보고, 앞 대화를 하루 · 10개까지 이어요. 끄거나 디스코드면 쓰지 않아요
+  { const { takeMemo, MEM } = await import('./src/ask.js'), t4 = await stok(env, '1004'), t5 = await stok(env, '1005'); let say = '';
+    const list = async (t) => { const x = await worker.fetch(new Request('https://bot.test/ask?mem=1', { headers: { authorization: 'Bearer ' + t } }), env, ctx); return (await x.json()).mem; };
+    assert.deepEqual(takeMemo('답\n- [기억] **형**이라고  불러 달라고 함\n[잊기] 2번, 3\n[기억] ' + 'ㄱ'.repeat(99) + '\n[기억] 셋째'), { a: '답', add: ['형이라고 불러 달라고 함', 'ㄱ'.repeat(MEM.len)], del: [2, 3] });
+    assert.deepEqual(takeMemo('[기억]\n[17판] 그대로'), { a: '[17판] 그대로', add: [], del: [] });
+    claude = (b) => { got.push(b); return res([{ type: 'text', text: say }], 'end_turn'); };
+    const last = () => got.at(-1), q1 = () => last().messages.at(-1).content, memo = () => /기억하기가 켜져/.test(last().system.at(-1).text);
+    say = '네 형!\n[기억] 형이라고 불러 달라고 함'; let m = await web(t4, { q: '형이라고 불러줘', mem: true });
+    assert.deepEqual([m.a, m.saved.map((x) => x.text), m.gone], ['네 형!', ['형이라고 불러 달라고 함'], []]); assert.ok(memo()); assert.match(q1(), /기억 메모: 아직 없음/);
+    assert.equal(asks().at(-1).a, '네 형!', '메모 줄은 대화에 남기지 않아요');
+    say = '[기억] 정글 연습 중'; m = await web(t4, { q: '정글 연습 중이야', mem: true }); assert.equal(m.a, '기억해 둘게요!'); assert.match(q1(), /1\. 형이라고 불러 달라고 함\n질문/);
+    say = '네\n[기억] 정글 연습 중'; m = await web(t4, { q: '또', mem: true }); assert.deepEqual(m.saved, [], '같은 메모는 한 번만'); assert.equal((await list(t4)).length, 2);
+    assert.deepEqual(await list(t5), [], '다른 사람 메모는 안 보여요'); await web(t5, { q: '나는?', mem: true }); assert.doesNotMatch(JSON.stringify(last().messages), /형이라고|정글 연습/);
+    // 끄면 메모를 안 보내고, 답에 [기억]이 있어도 적지 않아요. 디스코드에는 켜고 나눈 대화도 안 섞여요
+    const count0 = (await list(t4)).length; await web(t4, { q: '끄고 물음' }); assert.ok(!memo()); assert.doesNotMatch(q1(), /기억 메모/); assert.equal((await list(t4)).length, count0);
+    say = '네'; await ask('디스코드에서', '1004'); assert.equal(last().messages.length, 3); assert.match(last().messages[0].content, /끄고 물음/); assert.ok(!memo());
+    // 15분이 지난 대화: 켰을 때만 이어져요. 하루가 지나면 메모만 남아요. 오래된 답은 줄여 보내요
+    db.prepare("UPDATE asks SET ts = ts - 3600000, a = ? WHERE uid = '1004'").run('긴'.repeat(900)); await web(t4, { q: '끄고' }); assert.equal(last().messages.length, 1);
+    await web(t4, { q: '켜고', mem: true }); assert.equal(last().messages.length, 13); assert.ok(last().messages[1].content.length < 310); assert.equal(last().messages[5].content.length < 310, true); assert.equal(last().messages[9].content.length, 900);
+    db.prepare("UPDATE asks SET ts = ts - 90000000 WHERE uid = '1004'").run(); await web(t4, { q: '다음 날', mem: true }); assert.equal(last().messages.length, 1); assert.match(q1(), /2\. 정글 연습 중/);
+    // 잊기: AI가 번호로, 사람이 직접. 남의 메모는 못 지워요
+    say = '알겠어요\n[잊기] 1, 99'; m = await web(t4, { q: '형이라고 하지 마', mem: true }); assert.deepEqual(m.gone.map((x) => x.text), ['형이라고 불러 달라고 함']);
+    const left = await list(t4); assert.deepEqual(left.map((x) => x.text), ['정글 연습 중']); await web(t5, { forget: left[0].id }); assert.equal((await list(t4)).length, 1);
+    assert.equal((await web(t4, { forget: 'x' })).status, 400); assert.equal((await web(null, { forget: 'all' })).status, 401); assert.deepEqual((await web(t4, { forget: left[0].id })).mem, []);
+    say = '네\n[기억] 비밀 메모'; m = await web(t4, { q: '이거 기억해', mem: true }); await web(t4, { forget: m.saved[0].id }); say = '네'; await web(t4, { q: '뭐였지', mem: true }); assert.doesNotMatch(JSON.stringify(last().messages), /이거 기억해|비밀/, '지운 메모가 나온 대화도 잊어요');
+    // 20줄까지: 오래된 것부터 빠져요. 모두 지우면 대화도 잊어요
+    for (let k = 1; k <= 25; k++) db.prepare("INSERT INTO mem (uid, ts, text) VALUES ('1004', 1, ?)").run('메모' + k); say = '네\n[기억] 새 것'; await web(t4, { q: '하나 더', mem: true });
+    const full = await list(t4); assert.equal(full.length, MEM.max); assert.deepEqual([full[0].text, full.at(-1).text], ['메모7', '새 것']);
+    assert.deepEqual((await web(t4, { forget: 'all' })).mem, []); say = '네'; await web(t4, { q: '처음', mem: true }); assert.equal(last().messages.length, 1); }
   claude = () => { throw new Error('부르면 안 돼요'); };
   const w2 = await web(t2, { q: '더' }); assert.match(w2.a, /30번을 다 썼어요/); assert.equal(w2.used, 30);
   assert.equal((await (await worker.fetch(new Request('https://bot.test/gspi/state'), env, ctx)).json()).ask, true);

@@ -21,6 +21,10 @@ const SCHEMA = [
   // 디스코드 /질문: 한 줄 = 질문 하나. 쓴 토큰(tin · cr 캐시 읽기 · cw 캐시 쓰기 · tout)과 비용(usd). q · a 는 이어서 물을 때만 쓰고 하루 뒤 지워요.
   `CREATE TABLE IF NOT EXISTS asks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, uid TEXT NOT NULL, q TEXT, a TEXT, calls INTEGER NOT NULL DEFAULT 0,
      tin INTEGER NOT NULL DEFAULT 0, cr INTEGER NOT NULL DEFAULT 0, cw INTEGER NOT NULL DEFAULT 0, tout INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0)`,
+  // 챗봇의 "기억하기": 사람마다 짧은 메모 (ask = 그 메모가 나온 질문). ask_mem = 기억하기를 켜고 물은 질문 번호 (디스코드 답에 섞이지 않게)
+  'CREATE TABLE IF NOT EXISTS mem (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, ts INTEGER NOT NULL, text TEXT NOT NULL, ask INTEGER)',
+  'CREATE INDEX IF NOT EXISTS mem_uid ON mem (uid)',
+  'CREATE TABLE IF NOT EXISTS ask_mem (id INTEGER PRIMARY KEY)',
   'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, pid TEXT NOT NULL, ts INTEGER NOT NULL, text TEXT NOT NULL, del INTEGER NOT NULL DEFAULT 0)',
 ];
 const bad = (msg) => { throw new Error(msg); };
@@ -183,21 +187,45 @@ export class Bank {
   }
 
   /* ---------- 디스코드 /질문 ---------- */
-  // 오늘 쓴 만큼을 보고 받을지 정해요. perDay = 한 사람 하루 횟수, usdDay = 모두 합쳐 하루 비용 한도, day = 오늘 0시, keep = 이어 묻기로 치는 시간
-  op_askStart({ uid, q, perDay, usdDay, day, keep, fresh = false, now = Date.now() }) {
+  // 오늘 쓴 만큼을 보고 받을지 정해요. perDay = 한 사람 하루 횟수, usdDay = 모두 합쳐 하루 비용 한도, day = 오늘 0시, keep = 이어 묻기로 치는 시간, turns = 같이 보낼 앞 질문 수
+  // mem = 기억하기를 켜고 물음, pub = 여럿이 보는 디스코드 답 (기억하기를 켜고 나눈 대화는 빼요)
+  op_askStart({ uid, q, perDay, usdDay, day, keep, turns = 3, fresh = false, mem = false, pub = false, now = Date.now() }) {
     if (fresh) this.run('UPDATE asks SET q = NULL, a = NULL WHERE uid = ?', uid); // 새 대화: 앞 이야기를 잊어요
     this.run('UPDATE asks SET q = NULL, a = NULL WHERE q IS NOT NULL AND ts < ?', now - 86400e3);
     const used = this.all('SELECT COUNT(*) AS n FROM asks WHERE uid = ? AND ts >= ?', uid, day)[0].n;
     if (used >= perDay) return { stop: 'person' };
     if (this.all('SELECT COALESCE(SUM(usd), 0) AS s FROM asks WHERE ts >= ?', day)[0].s >= usdDay) return { stop: 'all' };
-    const prev = this.all('SELECT q, a FROM asks WHERE uid = ? AND ts >= ? AND a IS NOT NULL ORDER BY id DESC LIMIT 3', uid, now - keep).reverse(); // 이어 묻기: 최근 3개까지
+    const prev = this.all('SELECT q, a FROM asks WHERE uid = ? AND ts >= ? AND a IS NOT NULL' + (pub ? ' AND id NOT IN (SELECT id FROM ask_mem)' : '') + ' ORDER BY id DESC LIMIT ?', uid, now - keep, turns).reverse(); // 이어 묻기
     this.run('INSERT INTO asks (ts, uid, q) VALUES (?, ?, ?)', now, uid, q);
-    return { id: this.all('SELECT MAX(id) AS id FROM asks')[0].id, used: used + 1, prev };
+    const id = this.all('SELECT MAX(id) AS id FROM asks')[0].id;
+    if (mem) this.run('INSERT OR IGNORE INTO ask_mem (id) VALUES (?)', id);
+    return { id, used: used + 1, prev, mems: mem ? this.op_memList({ uid }).mem : [] };
   }
   // 비용은 실패한 질문도 적어요. 답을 못 한 질문(a 없음, 비용 0)은 횟수에서 빼요.
   op_askDone({ id, a = null, calls, tin, cr, cw, tout, usd }) {
     if (!a && !(usd > 0)) this.run('DELETE FROM asks WHERE id = ?', id);
     else this.run('UPDATE asks SET a = ?, calls = ?, tin = ?, cr = ?, cw = ?, tout = ?, usd = ? WHERE id = ?', a, calls, tin, cr, cw, tout, usd, id);
+  }
+  op_memList({ uid }) { return { mem: this.all('SELECT id, text FROM mem WHERE uid = ? ORDER BY id', uid) }; }
+  // 답에서 나온 메모 적기 · 잊기. 같은 글은 한 번만, max 줄이 넘으면 오래된 것부터 빠져요
+  op_memSave({ uid, ask, add = [], del = [], max, now = Date.now() }) {
+    const gone = this.op_memList({ uid }).mem.filter((m) => del.includes(m.id)), saved = [];
+    for (const m of gone) this.run('DELETE FROM mem WHERE uid = ? AND id = ?', uid, m.id);
+    for (const text of add) {
+      if (this.all('SELECT 1 AS x FROM mem WHERE uid = ? AND text = ?', uid, text).length) continue;
+      this.run('INSERT INTO mem (uid, ts, text, ask) VALUES (?, ?, ?, ?)', uid, now, text, ask);
+      saved.push(this.all('SELECT id, text FROM mem WHERE uid = ? ORDER BY id DESC LIMIT 1', uid)[0]);
+    }
+    this.run('DELETE FROM mem WHERE uid = ? AND id NOT IN (SELECT id FROM mem WHERE uid = ? ORDER BY id DESC LIMIT ?)', uid, uid, max);
+    return { saved, gone };
+  }
+  // 사람이 직접 지우기: 메모가 나온 대화도 같이 잊어요. id 가 없으면 메모와 나눈 대화를 모두 지워요
+  op_memDel({ uid, id = null }) {
+    if (id == null) { this.run('DELETE FROM mem WHERE uid = ?', uid); this.run('UPDATE asks SET q = NULL, a = NULL WHERE uid = ?', uid); } else {
+      this.run('UPDATE asks SET q = NULL, a = NULL WHERE uid = ? AND id IN (SELECT ask FROM mem WHERE uid = ? AND id = ?)', uid, uid, int(id));
+      this.run('DELETE FROM mem WHERE uid = ? AND id = ?', uid, int(id));
+    }
+    return this.op_memList({ uid });
   }
   op_askUsed({ uid, day }) { return { used: this.all('SELECT COUNT(*) AS n FROM asks WHERE uid = ? AND ts >= ?', uid, day)[0].n }; }
   op_askStats({ since }) { return this.all('SELECT COUNT(*) AS n, COUNT(DISTINCT uid) AS people, COALESCE(SUM(usd), 0) AS usd, COALESCE(SUM(calls), 0) AS calls, COALESCE(SUM(tin + cr + cw), 0) AS tin, COALESCE(SUM(tout), 0) AS tout FROM asks WHERE ts >= ? AND usd > 0', since)[0]; }
