@@ -42,6 +42,7 @@
 
 - [ ] 예전 6판을 같은 .rofl 파일로 다시 올려 새 항목 채우기 (사용자). 봇은 2026-12-16에 새 코드로 배포됨.
 - [ ] `/질문`: 배포함 (2027-01-02, 시크릿 `ANTHROPIC_API_KEY` 들어 있음). 실제 답 품질 · 비용 확인 (`/관리자` 답에 이번 달 사용량이 나온다).
+- [ ] 챗봇 캐릭터 상점 시험판 (개발 브랜치에만 있음, `main` · 봇 배포 전): `js/core.js`의 `CHARS`, `js/avatar.js`(Live2D 그리기), `js/chat.js`의 `shop` · `stage` · `speak`, 봇 `/gspi/shop`(산 것은 ledger 의 `shop` 줄, 세운 것은 kv `char:<선수>`), `bot/src/ask.js`의 `persona` · `takeMood`. 산 모델 파일(BOOTH 등)은 공개 저장소에 올리지 말 것 — 로그인한 사람에게 봇이 내려주는 방식으로.
 - [ ] `data/matches.json`이 1MB를 넘으면(한 판 약 4.3KB, 230판쯤) 봇의 GitHub 읽기(`gh` · `read`, contents API)가 내용을 못 받는다. 그 전에 raw 방식으로 바꿀 것 (2027-01-02 현재 41판, 177KB).
 - [ ] `js/app.js`의 `sampleBanner`는 샘플 데이터를 지운 뒤로 쓰이지 않는다.
 

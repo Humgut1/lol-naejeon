@@ -1,7 +1,7 @@
 // 디스코드 /질문 과 사이트 대화창(js/chat.js, /ask): 사람이 말로 물으면 Claude(Haiku)가 아래 조회 도구로 실제 기록을 찾아보고 답해요.
 // 도구는 모두 "보기만" 해요. 기록 · 포인트 · 지각비를 바꾸는 도구는 일부러 넣지 않았어요.
 import Anthropic from '@anthropic-ai/sdk';
-import { POS, POS_KO, tierLabel, computeStats, computeMMR, mmrConfig, champStats, balance, isReplay, riotNorm, TICKERS, LATE_RULES } from '../../js/core.js';
+import { CHARS, MOODS, POS, POS_KO, tierLabel, computeStats, computeMMR, mmrConfig, champStats, balance, isReplay, riotNorm, TICKERS, LATE_RULES } from '../../js/core.js';
 import { bank, hasBank, liveAll, getConfig, checkSession } from './gspi.js';
 
 const MODEL = 'claude-haiku-5-5';
@@ -217,14 +217,22 @@ export const costOf = (u) => (u.tin * RATE.tin + u.cw * RATE.cw + u.cr * RATE.cr
 const text = (res) => res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
-async function talk(env, c, me, q, prev, use, started) {
+// 캐릭터를 세워 두었으면 말투를 덧붙여요. 공통 지시문의 캐시가 깨지지 않게 뒤에 따로 붙여요.
+const persona = (c) => `지금은 아래 캐릭터로 답한다. 말투만 캐릭터를 따르고, 숫자와 사실에 대한 규칙은 위와 똑같이 지킨다.
+캐릭터: ${c.tone}
+답의 맨 앞에 지금 기분을 [${Object.values(MOODS).join('|')}] 가운데 하나로 적는다. 예: [기쁨] ...`;
+export function takeMood(a) { // "[기쁨] 답" → { mood: 'joy', a: '답' }
+  const m = a.match(/^\s*\[([^\]\n]{1,6})\]\s*/), k = m && Object.keys(MOODS).find((x) => MOODS[x] === m[1].trim());
+  return k ? { mood: k, a: a.slice(m[0].length) } : { mood: 'calm', a };
+}
+async function talk(env, c, me, q, prev, use, started, char) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
   const now = Date.now(), today = kstDay(now);
   const messages = [
     ...prev.flatMap((p) => [{ role: 'user', content: p.q }, { role: 'assistant', content: p.a }]),
     { role: 'user', content: `오늘: ${today} (${WEEK[new Date(now + KST).getUTCDay()]}요일)\n질문한 사람: ${me.name}\n질문: ${q}` },
   ];
-  const system = [{ type: 'text', text: systemPrompt(c.all, env.SITE_URL), cache_control: { type: 'ephemeral' } }];
+  const system = [{ type: 'text', text: systemPrompt(c.all, env.SITE_URL), cache_control: { type: 'ephemeral' } }, ...(char ? [{ type: 'text', text: persona(char) }] : [])];
   for (let n = 1; ; n++) {
     const spent = Date.now() - started, last = n >= ASK.rounds || spent > ASK.soft; // 마지막에는 도구를 막아서 찾은 데까지로 답하게 해요
     const res = await client.messages.create({ model: MODEL, max_tokens: ASK.maxTokens, output_config: { effort: 'low' }, system, tools: toolDefs, tool_choice: { type: last ? 'none' : 'auto' }, messages },
@@ -248,22 +256,26 @@ function sorry(e) {
   return '⚠️ 답을 가져오지 못했어요. 잠시 뒤 다시 물어봐 주세요.';
 }
 
-export async function answer(env, { uid, q, load, fresh = false }) {
+export async function answer(env, opts) { return (await answerAs(env, opts)).a; }
+// 사이트는 캐릭터(char)와 기분(mood)도 같이 써요
+async function answerAs(env, { uid, q, load, fresh = false, char = null }) {
   const started = Date.now(), all = await load();
   const me = all.players.find((p) => p.discordId === uid);
-  if (!me) return '내전 선수로 등록한 사람만 물어볼 수 있어요. `/등록` 을 먼저 해주세요.';
+  if (!me) return { a: '내전 선수로 등록한 사람만 물어볼 수 있어요. `/등록` 을 먼저 해주세요.' };
+  if (char && !(await bank(env, 'chars', { pid: me.id })).owned.includes(char.id)) char = null; // 산 캐릭터만
   const s = await bank(env, 'askStart', { uid, q, perDay: ASK.perDay, usdDay: ASK.usdDay, day: kstStart(started), keep: ASK.keep, fresh });
-  if (s.stop === 'person') return `오늘 질문 ${ASK.perDay}번을 다 썼어요. 밤 12시가 지나면 다시 물어볼 수 있어요.`;
-  if (s.stop === 'all') return '오늘 쓸 수 있는 질문 비용을 모두 썼어요. 밤 12시가 지나면 다시 물어볼 수 있어요.';
+  if (s.stop === 'person') return { a: `오늘 질문 ${ASK.perDay}번을 다 썼어요. 밤 12시가 지나면 다시 물어볼 수 있어요.` };
+  if (s.stop === 'all') return { a: '오늘 쓸 수 있는 질문 비용을 모두 썼어요. 밤 12시가 지나면 다시 물어볼 수 있어요.' };
   const use = { calls: 0, tin: 0, cr: 0, cw: 0, tout: 0 };
   let out;
   try {
     const cfg = mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v);
-    out = await talk(env, { env, all, cfg, mmr: computeMMR(all.players, all.matches, all.R, cfg) }, me, q, s.prev, use, started);
+    out = await talk(env, { env, all, cfg, mmr: computeMMR(all.players, all.matches, all.R, cfg) }, me, q, s.prev, use, started, char);
+    if (char && out.a) out = takeMood(out.a);
   } catch (e) { out = { msg: sorry(e) }; }
   const a = out.a && (out.a.length > 1600 ? out.a.slice(0, 1600) + '…' : out.a);
   await bank(env, 'askDone', { id: s.id, a: a ?? null, ...use, usd: costOf(use) });
-  return a ?? out.msg;
+  return { a: a ?? out.msg, mood: out.mood };
 }
 
 // 사이트 대화창: 디스코드로 로그인한 사람이 묻고 답을 받아요. 횟수는 디스코드 계정으로 세니 /질문 과 합쳐져요.
@@ -283,8 +295,8 @@ export async function handleAsk(request, env, deps) {
     const b = await request.json().catch(() => null), q = String(b?.q ?? '').replace(/\s+/g, ' ').trim();
     if (!q) return reply(400, { error: '궁금한 걸 적어주세요' });
     if (q.length > 200) return reply(400, { error: '질문은 200자까지 적을 수 있어요' });
-    const a = await answer(env, { uid, q, load: () => deps.loadAll(env), fresh: b.fresh === true }); // fresh = 새 대화의 첫 질문
-    return reply(200, { a, ...(await count()) });
+    const r = await answerAs(env, { uid, q, load: () => deps.loadAll(env), fresh: b.fresh === true, char: CHARS.find((c) => c.id === b.char) ?? null }); // fresh = 새 대화의 첫 질문
+    return reply(200, { ...r, ...(await count()) });
   } catch (e) { console.log('/ask 실패', e.message); return reply(500, { error: '답을 가져오지 못했어요. 잠시 뒤 다시 물어봐 주세요' }); }
 }
 

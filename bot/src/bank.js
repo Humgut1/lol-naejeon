@@ -101,7 +101,7 @@ export class Bank {
       ...this.all("SELECT id, ticker, side, shares, al, ts, st, dts, price, msg, cmp, lim FROM orders WHERE pid = ? AND st IN ('done', 'fail', 'miss') AND dts > ? ORDER BY dts DESC, id DESC LIMIT 10", pid, Date.now() - 3 * 86400e3)];
   }
   op_me({ pid }) {
-    return { bal: this.bal(pid), holdings: this.holdings(pid), orders: this.myOrders(pid),
+    return { bal: this.bal(pid), chars: this.chars(pid), holdings: this.holdings(pid), orders: this.myOrders(pid),
       ledger: this.all('SELECT id, ts, kind, amount, ticker, shares, price, ref, memo FROM ledger WHERE pid = ? ORDER BY ts DESC, id DESC LIMIT 100', pid) };
   }
 
@@ -295,6 +295,22 @@ export class Bank {
     this.run('INSERT INTO ledger (pid, ts, kind, amount, memo, by) VALUES (?, ?, ?, ?, ?, ?)', pid, Date.now(), 'admin', int(amount), String(memo).slice(0, 80), by);
     return { bal: this.bal(pid) };
   }
+  /* ---------- 챗봇 캐릭터: 산 것은 ledger 의 shop 줄 (ref = 캐릭터), 세워 둔 것은 kv char:<선수> ---------- */
+  chars(pid) { return { owned: this.all("SELECT DISTINCT ref FROM ledger WHERE pid = ? AND kind = 'shop'", pid).map((r) => r.ref), on: this.kv('char:' + pid) }; }
+  op_shopBuy({ pid, id, name, price }) {
+    if (this.chars(pid).owned.includes(id)) bad('이미 가지고 있는 캐릭터예요');
+    const p = int(price), b = this.bal(pid);
+    if (p < 0) bad('가격이 이상해요');
+    if (b < p) bad(`BP가 ${(p - b).toLocaleString()} 모자라요`);
+    this.run('INSERT INTO ledger (pid, ts, kind, amount, ref, memo) VALUES (?, ?, ?, ?, ?, ?)', pid, Date.now(), 'shop', -p, id, name);
+    return this.op_shopSet({ pid, id });
+  }
+  op_shopSet({ pid, id }) {
+    if (id && !this.chars(pid).owned.includes(id)) bad('아직 사지 않은 캐릭터예요');
+    this.op_kvSet({ k: 'char:' + pid, v: id || null });
+    return { ...this.chars(pid), bal: this.bal(pid) };
+  }
+  op_chars({ pid }) { return this.chars(pid); }
   // 미등록 선수 기록을 본인 기록으로 합칠 때 포인트도 같이 옮겨요.
   op_move({ from, to }) { this.run('UPDATE ledger SET pid = ? WHERE pid = ?', to, from); }
   op_ledger({ limit = 200 }) { return { rows: this.all('SELECT id, pid, ts, kind, amount, ticker, shares, price, ref, memo, by FROM ledger ORDER BY ts DESC, id DESC LIMIT ?', Math.min(500, int(limit))) }; }

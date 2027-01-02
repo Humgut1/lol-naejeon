@@ -161,6 +161,7 @@ function ledgerRow(r, who = false) {
   const m = r.ref && C.S.matches.find((x) => x.id === r.ref), rule = m && C.S.R[m.ruleset];
   const what = r.kind === 'earn' && r.ref === 'start' ? '🎁 시작 포인트' : r.kind === 'earn' ? `${rule ? `${rule.emoji} ${C.esc(rule.name)}` : '내전'}<small>${C.esc(r.memo ?? '')}</small>`
     : r.kind === 'buy' || r.kind === 'sell' ? `${tk(r.ticker)?.name ?? r.ticker} ${r.kind === 'buy' ? '사기' : '팔기'}<small class="num">${sh(Math.abs(r.shares))}주 · 1주 ${n(r.price)}${r.memo ? ' · ' + C.esc(r.memo) : ''}</small>`
+    : r.kind === 'shop' ? `🎭 챗봇 캐릭터<small>${C.esc(r.memo ?? '')}</small>`
     : r.kind === 'liq' ? `💥 ${tk(r.ticker)?.name ?? r.ticker} 청산<small class="num">${sh(Math.abs(r.shares))}주가 사라졌어요</small>`
     : `관리자 ${r.amount >= 0 ? '지급' : '차감'}<small>${C.esc(r.memo ?? '')}</small>`;
   return `<div class="lrow"><span class="lw num">${when(r.ts)}</span><span class="lt">${who ? `<b>${C.esc(pname(r.pid))}</b> · ` : ''}${what}</span><b class="num ${r.amount >= 0 ? 'plus' : ''}">${sign(r.amount)}</b></div>`;
