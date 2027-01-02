@@ -220,12 +220,13 @@ export async function handleGspi(request, env, deps) {
       if (!all && qty < minSh) return reply(400, { error: `최소 ${minSh}주부터 거래할 수 있어요` });
       return reply(200, await bank(env, 'trade', { pid: p.id, ticker: body.ticker, side: body.side, ...(all ? { all } : { shares: qty * 1e6 }), fee }));
     }
-    if (path === '/gspi/shop') { // 상점: 사기 { buy: '캐릭터' | '캐릭터/옷', coupon: 'half' = 첫 구매 쿠폰으로 반값 } · 세우기 { set: '캐릭터', wear: '옷' | null } (set: null = 치우기). 가격은 서버의 목록으로만 정해요
+    if (path === '/gspi/shop') { // 상점: 사기 { buy: '캐릭터' | '캐릭터/옷', price: 화면에 보인 값, coupon: 'half' = 첫 구매 쿠폰으로 반값 } · 세우기 { set: '캐릭터', wear: '옷' | null } (set: null = 치우기). 가격은 서버의 목록으로만 정해요
       const p = await player();
       if (!p) return reply(403, { error: '내전 선수로 등록한 사람만 쓸 수 있어요' });
       const it = shopItem(body.buy ?? body.set);
-      if (body.coupon === true) return reply(409, { error: '쿠폰이 반값으로 바뀌었어요. 새로고침하고 다시 해주세요.' }); // 무료라고 보이는 예전 화면
-      if (body.buy != null) return it ? reply(200, await bank(env, 'shopBuy', { pid: p.id, id: it.id, name: it.fit ? `${it.char.name} · ${it.name}` : it.name, price: body.coupon === 'half' ? couponPrice(it.price) : it.price, coupon: body.coupon === 'half' })) : reply(400, { error: '없는 상품이에요' });
+      const half = body.coupon === 'half', cost = it && (half ? couponPrice(it.price) : it.price);
+      if (body.buy != null && it && body.price !== cost) return reply(409, { error: '가격이 바뀌었어요. 새로고침하고 다시 해주세요.' }); // 예전 화면에 보이던 값과 다르게 빠지지 않게
+      if (body.buy != null) return it ? reply(200, await bank(env, 'shopBuy', { pid: p.id, id: it.id, name: it.fit ? `${it.char.name} · ${it.name}` : it.name, price: cost, coupon: half })) : reply(400, { error: '없는 상품이에요' });
       if (body.set != null && (!it || it.fit)) return reply(400, { error: '없는 캐릭터예요' });
       if (body.wear != null && !shopItem(`${body.set}/${body.wear}`)) return reply(400, { error: '없는 옷이에요' });
       return reply(200, await bank(env, 'shopSet', { pid: p.id, id: it?.id ?? null, wear: body.wear }));

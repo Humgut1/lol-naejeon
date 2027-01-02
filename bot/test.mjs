@@ -627,14 +627,15 @@ assert.match(r.data.content, /🥇/);
   const env2 = { ...env, BANK: { idFromName: () => 1, get: () => ({ fetch: (u, i) => bank.fetch(new Request(u, i)) }) } };
   await bank.fetch(new Request('http://x', { method: 'POST', body: '{"op":"state"}' }));
   CHARS.push({ id: 'tst', name: '시험', price: 100, tone: '시험 말투', fits: [{ id: 'maid', name: '메이드', price: 50, set: {} }, { id: 'rich', name: '비싼 옷', price: 999, set: {} }] });
-  const tok = await sessionToken(env2, '1003'), shop = async (body, t = tok) => { const r = await worker.fetch(new Request('https://bot.test/gspi/shop', { method: 'POST', headers: { authorization: 'Bearer ' + t }, body: JSON.stringify(body) }), env2, ctx); return { status: r.status, ...(await r.json()) }; };
+  const tok = await sessionToken(env2, '1003'), shop = async (b, t = tok) => { const it = shopItem(b.buy), body = it ? { price: b.coupon === 'half' ? Math.floor(it.price / 2) : it.price, ...b } : b, r = await worker.fetch(new Request('https://bot.test/gspi/shop', { method: 'POST', headers: { authorization: 'Bearer ' + t }, body: JSON.stringify(body) }), env2, ctx); return { status: r.status, ...(await r.json()) }; };
   assert.equal(shopItem('tst/maid').price, 50); assert.equal(shopItem('tst/none'), null); assert.equal(shopItem('none'), null); assert.equal(shopItem('tst/'), null); assert.equal(shopItem(null), null);
   assert.equal((await shop({ buy: 'tst' }, await sessionToken(env2, '424242'))).status, 403);
   assert.match((await shop({ buy: 'tst' })).error, /100 모자라요/);
   const me3 = JSON.parse(JSON.stringify(await (await worker.fetch(new Request('https://bot.test/gspi/me', { headers: { authorization: 'Bearer ' + tok } }), env2, ctx)).json()));
   db.prepare("INSERT INTO ledger (pid, ts, kind, amount) VALUES (?, 1, 'admin', 200)").run(me3.pid);
   assert.match((await shop({ buy: 'nope' })).error, /없는 상품/); assert.match((await shop({ buy: 'tst/maid' })).error, /캐릭터를 먼저/); assert.match((await shop({ set: 'tst' })).error, /아직 사지 않은/);
-  let r = await shop({ buy: 'tst', price: 1 }); assert.deepEqual([r.owned, r.on, r.wear, r.bal], [['tst'], 'tst', { tst: null }, 100], '가격은 서버 목록으로만');
+  for (const price of [1, 99, '100', null]) { const x = await shop({ buy: 'tst', price }); assert.equal(x.status, 409); assert.match(x.error, /가격이 바뀌었어요/); }
+  let r = await shop({ buy: 'tst' }); assert.deepEqual([r.owned, r.on, r.wear, r.bal], [['tst'], 'tst', { tst: null }, 100], '가격은 서버 목록으로만');
   assert.match((await shop({ buy: 'tst' })).error, /이미/); assert.match((await shop({ buy: 'tst/rich' })).error, /모자라요/); assert.match((await shop({ set: 'tst', wear: 'maid' })).error, /사지 않은 옷/);
   r = await shop({ buy: 'tst/maid' }); assert.deepEqual([r.on, r.wear.tst, r.bal], ['tst', 'maid', 50]);
   r = await shop({ set: null }); assert.deepEqual([r.on, r.wear.tst], [null, 'maid']); r = await shop({ set: 'tst', wear: null }); assert.deepEqual([r.on, r.wear.tst], ['tst', null]);
@@ -655,7 +656,7 @@ assert.match(r.data.content, /🥇/);
     assert.match(await answer(e3, { uid: '424242', q: '나', load }), /^내전 선수로 등록한/); await shop({ set: 'tst' }); }
   // 첫 구매 쿠폰: 캐릭터 1장 · 옷 1장, 한 번씩만. 절반 값만 내고, 다른 사람 것과 섞이지 않아요
   { const t2 = await sessionToken(env2, '1002'), p2 = JSON.parse(files.players.text).find((p) => p.discordId === '1002').id, spent = () => db.prepare("SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS n FROM ledger WHERE pid = ? AND kind = 'shop'").get(p2);
-    db.prepare("INSERT INTO ledger (pid, ts, kind, amount) VALUES (?, 1, 'admin', 560)").run(p2); const old = await shop({ buy: 'tst', coupon: true }, t2); assert.equal(old.status, 409); assert.match(old.error, /새로고침/);
+    db.prepare("INSERT INTO ledger (pid, ts, kind, amount) VALUES (?, 1, 'admin', 560)").run(p2); const old = await shop({ buy: 'tst', coupon: true, price: undefined }, t2); assert.equal(old.status, 409); assert.match(old.error, /새로고침/);
     assert.match((await shop({ buy: 'tst/maid', coupon: 'half' }, t2)).error, /캐릭터를 먼저/);
     let c = await shop({ buy: 'tst', coupon: 'half' }, t2); assert.deepEqual([c.owned, c.on, c.free], [['tst'], 'tst', { char: false, fit: true }]);
     assert.match((await shop({ buy: 'mao', coupon: 'half' }, t2)).error, /이미 쓴 쿠폰/); assert.match((await shop({ buy: 'tst', coupon: 'half' }, t2)).error, /이미 가지고/);

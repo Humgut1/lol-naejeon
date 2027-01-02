@@ -99,7 +99,7 @@ async function act(job, done) {
 // 캐릭터 → 옷 차례로 사요. 중간에 안 되면 거기서 멈추고, 산 것까지만 내 것이 돼요
 async function buyAll(cid) {
   const ls = lines(), half = halfIds(ls); // 쿠폰 쓸 것은 처음에 정해 둬요 (사는 동안 바뀌지 않게)
-  try { for (const l of ls) took(await api('/gspi/shop', { buy: l.id, ...(half.includes(l.id) ? { coupon: 'half' } : {}) })); }
+  try { for (const l of ls) took(await api('/gspi/shop', { buy: l.id, ...(half.includes(l.id) ? { coupon: 'half', price: couponPrice(l.price) } : { price: l.price }) })); }
   finally { if (P.char === cid) { P.cart = P.cart.filter((f) => !has(fitId(f))); P.fit = mine().wear?.[cid] ?? null; } load(true); }
   AV.mood('joy', true);
 }
