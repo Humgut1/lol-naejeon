@@ -54,6 +54,7 @@ export const isAdmin = () => !!G.me?.admin; // 관리자로 로그인했을 때�
 export const balanceOf = (pid) => G.state?.balances[pid] ?? null;
 // 지각비 탭(late.js)도 같은 로그인을 써요
 export const api = (path, body) => call(path, body);
+export const botUrl = (path) => C.BOT + path;
 export const me = () => G.me;
 export const token = () => G.token;
 export { loginBtn };

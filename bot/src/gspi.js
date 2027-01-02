@@ -1,6 +1,6 @@
 // 건스피(모의 투자)와 BP(BOOMSPERS POINT): 디스코드 로그인, 거래, 관리자, 가격 갱신.
 // 포인트와 거래 기록은 bank.js(Durable Object)에 있고, 여기서는 누가 무엇을 할 수 있는지만 따져요.
-import { shopItem, TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT, BP_KO, MMR, MMR_KO, mmrConfig, POS, TIER_SEED } from '../../js/core.js';
+import { CHARS, shopItem, TICKERS, rankPrice, rankLabel, matchBP, bpConfig, BP_DEFAULT, BP_KO, MMR, MMR_KO, mmrConfig, POS, TIER_SEED } from '../../js/core.js';
 
 export const hasBank = (env) => !!env.BANK;
 export async function bank(env, op, args = {}) {
@@ -22,6 +22,17 @@ export async function checkSession(env, token) {
   const [uid, exp, sig] = String(token ?? '').split('.');
   if (!/^\d{1,25}$/.test(uid ?? '') || !/^\d{9,11}$/.test(exp ?? '') || !sig || !env.DISCORD_TOKEN || +exp < Date.now() / 1000) return null;
   return same(await hmac(env, `${uid}.${exp}`), sig) ? uid : null;
+}
+// 공개하면 안 되는 캐릭터 파일(core.js 의 priv)을 받는 주소. 주소에 로그인 표식을 그대로 넣지 않으려고 따로 서명해요. 이틀 안에 못 쓰게 되고, 하루 동안은 같은 주소라 브라우저가 기억해 둬요
+const MODEL_MIME = { json: 'application/json', moc3: 'application/octet-stream', png: 'image/png', webp: 'image/webp' };
+export async function modelBase(env, uid, now = Date.now()) { const body = `${uid}.${(Math.floor(now / 86400e3) + 2) * 86400}`; return `/gspi/model/${body}.${await hmac(env, 'model:' + body)}/`; }
+async function modelFile(env, path, cors) {
+  const no = (status) => new Response(null, { status, headers: cors });
+  const m = path.match(/^\/gspi\/model\/(\d{1,25})\.(\d{9,11})\.(\w{40})\/(\w+)\/((?:[\w.-]+\/)?[\w.-]+\.(\w+))$/);
+  if (!m || !env.DISCORD_TOKEN || +m[2] < Date.now() / 1000 || !same(await hmac(env, `model:${m[1]}.${m[2]}`), m[3])) return no(403);
+  if (!env.MODELS || !MODEL_MIME[m[6]] || !CHARS.some((c) => c.id === m[4] && c.priv)) return no(404);
+  const file = await env.MODELS.get(`${m[4]}/${m[5]}`, 'stream');
+  return file ? new Response(file, { headers: { ...cors, 'content-type': MODEL_MIME[m[6]], 'cache-control': 'private, max-age=86400' } }) : no(404);
 }
 export const isAdmin = (env, uid) => String(env.ADMIN_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean).includes(String(uid));
 
@@ -167,6 +178,7 @@ export async function handleGspi(request, env, deps) {
   const cors = { 'access-control-allow-origin': from === site || /^http:\/\/localhost(:\d+)?$/.test(from) ? from : site, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' };
   const reply = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors } });
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (path.startsWith('/gspi/model/')) return request.method === 'GET' ? modelFile(env, path, cors) : reply(405, { error: 'GET 만 받아요' });
   if (!hasBank(env)) return reply(503, { error: '포인트 저장소가 아직 준비되지 않았어요' });
   try {
     if (path === '/gspi/state') return reply(200, { ...(await bank(env, 'state')), config: await getConfig(env), mmr: mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v), live: await liveAll(env), grace: LIVE.grace, login: !!env.DISCORD_CLIENT_SECRET, ask: !!env.ANTHROPIC_API_KEY });
@@ -217,6 +229,7 @@ export async function handleGspi(request, env, deps) {
       if (body.wear != null && !shopItem(`${body.set}/${body.wear}`)) return reply(400, { error: '없는 옷이에요' });
       return reply(200, await bank(env, 'shopSet', { pid: p.id, id: it?.id ?? null, wear: body.wear }));
     }
+    if (path === '/gspi/model') return (await player()) ? reply(200, { base: await modelBase(env, uid) }) : reply(403, { error: '내전 선수로 등록한 사람만 볼 수 있어요' });
     if (path === '/gspi/order') { // 예약 취소
       const p = await player();
       if (!p) return reply(403, { error: '내전 선수로 등록한 사람만 쓸 수 있어요' });

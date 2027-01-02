@@ -640,6 +640,21 @@ assert.match(r.data.content, /🥇/);
   r = await shop({ set: null }); assert.deepEqual([r.on, r.wear.tst], [null, 'maid']); r = await shop({ set: 'tst', wear: null }); assert.deepEqual([r.on, r.wear.tst], ['tst', null]);
   assert.equal((await shop({ set: 'tst/maid' })).status, 400); assert.equal((await shop({ set: 'tst', wear: 'zzz' })).status, 400);
   assert.deepEqual(takeMood('[기쁨] 이겼어요'), { mood: 'joy', a: '이겼어요' }); assert.deepEqual(takeMood('[17판] 그대로'), { mood: 'calm', a: '[17판] 그대로' });
+  // 공개하면 안 되는 모델: 등록한 선수가 받은 주소로만, 정해진 파일만
+  Object.assign(CHARS.at(-1), { priv: true, model: 'tst/a.model3.json' });
+  const files = { 'tst/a.model3.json': '{}', 'tst/tex/t_0.png': 'PNG', 'mao/x.json': '{}', 'tst/note.txt': 'x' };
+  env2.MODELS = { get: async (k) => (k in files ? new Blob([files[k]]).stream() : null) };
+  const get = async (p) => { const x = await worker.fetch(new Request('https://bot.test' + p, { headers: { origin: 'https://example.test' } }), env2, ctx); return { status: x.status, text: await x.text(), h: x.headers }; };
+  const askBase = async (t) => { const x = await worker.fetch(new Request('https://bot.test/gspi/model', { method: 'POST', headers: { authorization: 'Bearer ' + t }, body: '{}' }), env2, ctx); return { status: x.status, ...(await x.json()) }; };
+  const { base } = await askBase(tok); assert.match(base, /^\/gspi\/model\/1003\.\d+\.\w{40}\/$/);
+  assert.equal((await askBase(await sessionToken(env2, '424242'))).status, 403); assert.equal((await askBase('x')).status, 401);
+  const ok = await get(base + 'tst/a.model3.json'); assert.deepEqual([ok.status, ok.text, ok.h.get('content-type'), ok.h.get('access-control-allow-origin')], [200, '{}', 'application/json', 'https://example.test']);
+  assert.equal((await get(base + 'tst/tex/t_0.png')).text, 'PNG');
+  for (const p of ['mao/x.json', 'tst/note.txt', 'tst/none.png']) assert.equal((await get(base + p)).status, 404, p);
+  assert.equal((await get(`/gspi/model/${tok}/tst/a.model3.json`)).status, 403, '로그인 표식으로는 못 받아요');
+  assert.equal((await get(base.replace('1003', '1002') + 'tst/a.model3.json')).status, 403); assert.equal((await get('/gspi/model/1003.1700000000.' + '0'.repeat(40) + '/tst/a.model3.json')).status, 403);
+  const { checkSession, modelBase } = await import('./src/gspi.js'); assert.equal(await checkSession(env2, base.split('/')[3]), null, '모델 주소로는 로그인 못 해요');
+  assert.equal((await get((await modelBase(env2, '1003', Date.now() - 3 * 86400e3)) + 'tst/a.model3.json')).status, 403, '기한이 지난 주소');
   CHARS.pop();
 }
 console.log('\n모든 테스트 통과');

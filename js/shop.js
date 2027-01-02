@@ -70,7 +70,7 @@ export function view(sub = '') {
 let failed = null;
 export function sync(on) {
   const el = on && C?.$('#sh-stage'); if (!el) { failed = null; return; }
-  AV.show(true); if (failed === P.char) return; // 못 불러왔으면 그림만 보여줘요
+  AV.show(true); if (failed === P.char || (AV.charOf(P.char).priv && !me()?.pid)) return; // 못 불러왔거나 로그인 전이면 그림만 보여줘요
   el.classList.toggle('loading', AV.now() !== P.char);
   const id = P.char;
   AV.stand(el, id, { fit: P.fit, full: true }).catch((e) => { failed = id; C.toast(e.message); }).finally(() => C.$('#sh-stage')?.classList.remove('loading'));

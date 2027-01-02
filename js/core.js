@@ -384,6 +384,7 @@ export function lateFee(mode, min) {
 /* ---------- 챗봇 캐릭터 상점 (사이트 · 봇 공용) ---------- */
 // tone = 봇에게 주는 말투. moods = 기분 → 표정 파일(없는 모델은 faces = 기분 → 얼굴 값), acts = 기분 → 몸짓(TapBody 번호 또는 [묶음, 번호]). view · wide · top = 화면에 맞추는 값 (js/avatar.js)
 // fits = 따로 파는 옷 [{ id, name, price, desc, set: { 모델 값 이름: 값 } }]. 상품 번호는 '캐릭터' 또는 '캐릭터/옷', 그림은 img/char/<번호의 / 를 - 로>.webp
+// priv: true = 공개 저장소에 올리면 안 되는 모델. model 에는 '<캐릭터>/<파일>' 만 적고, 파일은 봇의 KV 저장소(MODELS)에서 로그인한 선수에게만 내려줘요
 const L2D = 'https://cdn.jsdelivr.net/gh/Live2D/CubismWebSamples@5-r.5/Samples/Resources/';
 export const CHARS = [
   { id: 'mao', name: '니지이로 마오', price: 5000, desc: '그림으로 마법을 부리는 장난꾸러기', model: L2D + 'Mao/Mao.model3.json', mouth: 'ParamA', view: 0.62, wide: 0.62, top: 0.02,
