@@ -306,10 +306,10 @@ export class Bank {
     if (fit && !owned.includes(char)) bad('캐릭터를 먼저 사야 해요');
     const kind = fit ? 'fit' : 'char';
     if (coupon && !this.free(pid)[kind]) bad('이미 쓴 쿠폰이에요');
-    const p = coupon ? 0 : int(price), b = this.bal(pid);
+    const p = int(price), b = this.bal(pid);
     if (p < 0) bad('가격이 이상해요');
-    if (!coupon && b < p) bad(`BP가 ${(p - b).toLocaleString()} 모자라요`);
-    this.run('INSERT INTO ledger (pid, ts, kind, amount, ref, memo) VALUES (?, ?, ?, ?, ?, ?)', pid, Date.now(), 'shop', -p, id, coupon ? `${name} · 첫 구매 쿠폰` : name);
+    if (b < p) bad(`BP가 ${(p - b).toLocaleString()} 모자라요`);
+    this.run('INSERT INTO ledger (pid, ts, kind, amount, ref, memo) VALUES (?, ?, ?, ?, ?, ?)', pid, Date.now(), 'shop', -p, id, coupon ? `${name} · 첫 구매 반값 쿠폰` : name);
     if (coupon) this.op_kvSet({ k: 'coupon:' + pid, v: { ...this.kv('coupon:' + pid), [kind]: id } });
     return this.op_shopSet({ pid, id: char, wear: fit ?? null });
   }

@@ -653,14 +653,15 @@ assert.match(r.data.content, /🥇/);
     await shop({ set: 'tst' }); assert.equal(await answer(e3, { uid: '1003', q: '디스코드에서', load }), '🎭 **시험**\n네'); assert.match(said.at(-1), /시험 말투/); assert.ok(turns.at(-1) > 1, '사이트 대화에 이어서 답해요');
     await shop({ set: null }); assert.equal(await answer(e3, { uid: '1003', q: '혼자', load }), '[기쁨] 네'); assert.match(said.at(-1), /평소의 말투로/);
     assert.match(await answer(e3, { uid: '424242', q: '나', load }), /^내전 선수로 등록한/); await shop({ set: 'tst' }); }
-  // 첫 구매 쿠폰: 캐릭터 1장 · 옷 1장, 한 번씩만. BP가 모자라도 되고, 다른 사람 것과 섞이지 않아요
+  // 첫 구매 쿠폰: 캐릭터 1장 · 옷 1장, 한 번씩만. 절반 값만 내고, 다른 사람 것과 섞이지 않아요
   { const t2 = await sessionToken(env2, '1002'), p2 = JSON.parse(files.players.text).find((p) => p.discordId === '1002').id, spent = () => db.prepare("SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS n FROM ledger WHERE pid = ? AND kind = 'shop'").get(p2);
-    assert.match((await shop({ buy: 'tst/maid', coupon: true }, t2)).error, /캐릭터를 먼저/); assert.match((await shop({ buy: 'tst', coupon: 'x' }, t2)).error, /모자라요/);
-    let c = await shop({ buy: 'tst', coupon: true }, t2); assert.deepEqual([c.owned, c.on, c.free], [['tst'], 'tst', { char: false, fit: true }]);
-    assert.match((await shop({ buy: 'mao', coupon: true }, t2)).error, /이미 쓴 쿠폰/); assert.match((await shop({ buy: 'tst', coupon: true }, t2)).error, /이미 가지고/);
-    c = await shop({ buy: 'tst/rich', coupon: true }, t2); assert.deepEqual([c.wear.tst, c.free], ['rich', { char: false, fit: false }]);
-    assert.match((await shop({ buy: 'tst/maid', coupon: true }, t2)).error, /이미 쓴 쿠폰/); assert.deepEqual({ ...spent() }, { s: 0, n: 2 });
-    assert.deepEqual((await shop({ set: 'tst' })).free, { char: true, fit: true }, '이미 BP로 산 사람도 쿠폰은 그대로'); db.prepare("DELETE FROM ledger WHERE pid = ? AND kind = 'shop'").run(p2); }
+    db.prepare("INSERT INTO ledger (pid, ts, kind, amount) VALUES (?, 1, 'admin', 560)").run(p2); const old = await shop({ buy: 'tst', coupon: true }, t2); assert.equal(old.status, 409); assert.match(old.error, /새로고침/);
+    assert.match((await shop({ buy: 'tst/maid', coupon: 'half' }, t2)).error, /캐릭터를 먼저/);
+    let c = await shop({ buy: 'tst', coupon: 'half' }, t2); assert.deepEqual([c.owned, c.on, c.free], [['tst'], 'tst', { char: false, fit: true }]);
+    assert.match((await shop({ buy: 'mao', coupon: 'half' }, t2)).error, /이미 쓴 쿠폰/); assert.match((await shop({ buy: 'tst', coupon: 'half' }, t2)).error, /이미 가지고/);
+    c = await shop({ buy: 'tst/rich', coupon: 'half' }, t2); assert.deepEqual([c.wear.tst, c.free], ['rich', { char: false, fit: false }]);
+    assert.match((await shop({ buy: 'tst/maid', coupon: 'half' }, t2)).error, /이미 쓴 쿠폰/); assert.deepEqual({ ...spent() }, { s: -549, n: 2 }, '100 → 50, 999 → 499');
+    assert.match((await shop({ buy: 'mao', coupon: 'half' })).error, /모자라요/); assert.deepEqual((await shop({ set: 'tst' })).free, { char: true, fit: true }, '이미 BP로 산 사람도 쿠폰은 그대로'); db.prepare("DELETE FROM ledger WHERE pid = ?").run(p2); }
   // 관리자에게 상품 모두 주기: 안 가진 것만, BP는 그대로, 한 번만
   { const { onCron } = await import('./src/gspi.js'), me3 = JSON.parse(files.players.text).find((p) => p.discordId === '1003'), other = JSON.parse(files.players.text).find((p) => p.discordId === '1002');
     const e4 = { ...env2, ADMIN_IDS: '1003' }, deps = { read: async () => ({ data: JSON.parse(files.players.text) }), loadAll: async () => ({ players: [], matches: [], R: {} }) }, one = Date.UTC(2027, 0, 2, 0, 1);

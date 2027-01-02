@@ -430,5 +430,7 @@ export function shopItem(id) {
   const [c, f] = String(id ?? '').split('/'), char = CHARS.find((x) => x.id === c), fit = f ? char?.fits?.find((x) => x.id === f) : null;
   return !char || (f != null && !fit) ? null : { id, char, fit, name: fit?.name ?? char.name, price: (fit ?? char).price };
 }
+// 첫 구매 쿠폰으로 살 때의 가격 (반값)
+export const couponPrice = (price) => Math.floor(price / 2);
 // 답 맨 앞의 기분 표시. 봇이 떼어서 사이트에 따로 보내요.
 export const MOODS = { calm: '보통', joy: '기쁨', sad: '아쉬움', shy: '쑥스러움', wow: '놀람', angry: '분함' };
