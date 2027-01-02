@@ -9,7 +9,7 @@ let C; // app.js 가 넘겨주는 도구들 { $, esc, toast, render, btn, chip }
 const n = (v) => Math.round(v).toLocaleString();
 const mine = () => me()?.chars ?? { owned: [], on: null, wear: {} };
 const has = (id) => mine().owned.includes(id);
-const img = (it) => `img/char/${it.id.replace('/', '-')}.webp`;
+export const img = (it) => `img/char/${it.id.replace('/', '-')}.webp`;
 
 // 목록에는 캐릭터만. 옷은 상품 화면에서 옵션으로 골라요
 const card = (c) => `<a class="pd" href="#/shop/${c.id}"><span class="pd-img"><img src="${img(c)}" alt="" loading="lazy">${has(c.id) ? `<em class="${mine().on === c.id ? 'on' : ''}">${mine().on === c.id ? '대화 중' : '보유'}</em>` : ''}</span>
@@ -64,7 +64,7 @@ function detail() {
       <blockquote>“${C.esc(c.hi)}”</blockquote>
       ${c.fits?.length ? `<h3>옷 · 소품 추가 선택</h3><p class="sub sh-hint">${worn ? `<b>${C.esc(worn.name)}</b> ${C.esc(worn.desc)}` : '그림을 누르면 입혀 볼 수 있어요.'}</p><div class="sh-fits">${[null, ...c.fits].map((f) => option(c, f)).join('')}</div>` : ''}
       <div class="sh-act">${buyBox(c)}</div>
-      <ul class="sh-notes"><li>한 번 사면 계속 쓸 수 있어요.</li><li>챗봇에 세우면 이 캐릭터의 말투로 답해요. 표정은 챗봇 화면에서 직접 고를 수도 있어요.</li></ul></div></section>
+      <ul class="sh-notes"><li>한 번 사면 계속 쓸 수 있어요.</li><li>챗봇에 세우면 이 캐릭터의 말투로 답해요. 표정은 챗봇 화면에서 직접 고를 수도 있어요.</li><li>여러 명을 데려오면 챗봇의 🎭 캐릭터 버튼으로 바로 바꿀 수 있어요.</li></ul></div></section>
   ${c.credit ? `<p class="sh-credit">${C.esc(c.credit)}</p>` : credit()}`;
 }
 export function view(sub = '') {
@@ -83,7 +83,7 @@ export function sync(on) {
   const id = P.char;
   AV.stand(el, id, { fit: P.fit, full: true }).catch((e) => { failed = id; C.toast(e.message); }).finally(() => C.$('#sh-stage')?.classList.remove('loading'));
 }
-const took = (r) => { me().chars = { owned: r.owned, on: r.on, wear: r.wear }; me().bal = r.bal; };
+export const took = (r) => { me().chars = { owned: r.owned, on: r.on, wear: r.wear }; me().bal = r.bal; };
 async function act(job, done) {
   if (P.busy) return; P.busy = true; C.render();
   try { await job(); C.toast(done); } catch (e) { C.toast(e.message); }

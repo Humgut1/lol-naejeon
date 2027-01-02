@@ -1,13 +1,14 @@
 // 챗봇 탭 (#/chat, 전체 화면). 디스코드 /질문 과 같은 봇 · 같은 하루 횟수를 써요. 로그인은 붐스닥과 같이 써요 (gspi.js).
 // 화면을 다시 그려도(render) 쓰던 글이 지워지지 않게 #app 밖에 따로 두고, 탭이 챗봇일 때만 보여줘요.
 import { api, me, token, publicState, loginBtn } from './gspi.js';
-import { MOODS } from './core.js';
+import { CHARS, MOODS } from './core.js';
 import * as AV from './avatar.js';
+import { img, took } from './shop.js';
 
 const KEY = 'naejeon.chat'; // 이 브라우저에 남는 대화 { uid, log: [{ me, t }], fresh }. 로그아웃하거나 다른 사람이 로그인하면 지워요
 const EX = [['📊', '나 요즘 성적 어때?'], ['🏆', '이번 주에 누가 제일 많이 이겼어?'], ['🤝', '나랑 제일 잘 맞는 팀원 누구야?'], ['⚔️', '내 천적은 누구야?'], ['💸', '지각비 안 낸 사람 누구야?'], ['📈', '헌스피 지금 얼마야?']];
 const FACE = 'naejeon.face'; // 직접 고른 표정 (없으면 자동: AI가 답할 때마다 정해요)
-const H = { face: null, uid: null, log: [], fresh: false, busy: false, left: null, asked: false, shown: '', on: false, typed: null };
+const H = { pick: false, moving: false, face: null, uid: null, log: [], fresh: false, busy: false, left: null, asked: false, shown: '', on: false, typed: null };
 const char = () => AV.charOf(me()?.chars?.on); // 지금 세워 둔 캐릭터
 const feel = (name, act) => AV.mood(H.face ?? name, act); // 고른 표정이 있으면 그게 먼저예요
 let C, box, input; // C = app.js 가 넘겨주는 도구들
@@ -36,10 +37,11 @@ function body() {
   if (st && !st.ask) return hello('아직 준비 중이에요', '챗봇은 곧 열려요.');
   if (!me()) return !st || token() ? hello('불러오는 중이에요', '잠깐만 기다려 주세요.') : hello('내전 챗봇', WHAT + ' 디스코드로 로그인하면 쓸 수 있어요.', `<div class="ch-login">${loginBtn()}</div>`);
   if (!me().pid) return hello('아직 내전 선수로 등록하지 않았어요', '디스코드에서 <code>/등록</code> 을 먼저 하면 물어볼 수 있어요.');
-  if (!H.log.length && !H.busy) return hello(char() ? C.esc(char().hi) : `${C.esc(me().name)} 님, 무엇이 궁금해요?`, char() ? '' : WHAT, `<div class="ch-ex">${EX.map(([e, q]) => `<button data-q="${q}"><span>${e}</span>${q}</button>`).join('')}</div>`);
-  const face = char() ? '' : '<span class="ch-face">🥕</span>';
-  return H.log.map((m, k) => (m.me ? `<div class="ch-m me"><p>${C.esc(m.t)}</p></div>` : `<div class="ch-m ${m.err ? 'err' : ''}">${face}<div>${pretty(H.typed != null && k === H.log.length - 1 ? soFar(m.t.slice(0, H.typed)) : m.t, C.esc)}</div></div>`)).join('')
-    + (H.busy ? '<div class="ch-m wait">' + face + '<div><p>기록을 찾아보는 중이에요<i>.</i><i>.</i><i>.</i></p></div></div>' : '');
+  const ex = `<div class="ch-ex">${EX.map(([e, q]) => `<button data-q="${q}"><span>${e}</span>${q}</button>`).join('')}</div>`;
+  const face = char() ? '' : '<span class="ch-face">🥕</span>', name = (m) => (char() ? `<b class="ch-name">${C.esc((AV.charOf(m?.c) ?? char()).name)}</b>` : ''); // 캐릭터가 있으면 답이 캐릭터의 말풍선이 돼요
+  if (!H.log.length && !H.busy) return char() ? `<div class="ch-m"><div>${name()}<p>${C.esc(char().hi)}</p></div></div>${ex}` : hello(`${C.esc(me().name)} 님, 무엇이 궁금해요?`, WHAT, ex);
+  return H.log.map((m, k) => (m.me ? `<div class="ch-m me"><p>${C.esc(m.t)}</p></div>` : `<div class="ch-m ${m.err ? 'err' : ''}">${face}<div>${name(m)}${pretty(H.typed != null && k === H.log.length - 1 ? soFar(m.t.slice(0, H.typed)) : m.t, C.esc)}</div></div>`)).join('')
+    + (H.busy ? '<div class="ch-m wait">' + face + '<div>' + name() + '<p>기록을 찾아보는 중이에요<i>.</i><i>.</i><i>.</i></p></div></div>' : '');
 }
 const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; C.$('.ch-send', box).disabled = H.busy || H.left === 0 || !input.value.trim(); };
 function draw() {
@@ -47,7 +49,7 @@ function draw() {
   if (html !== H.shown) { H.shown = html; C.$('.ch-in', log).innerHTML = html; log.scrollTop = log.scrollHeight; }
   C.$('form', box).hidden = !can; C.$('.ch-new', box).hidden = !can || !H.log.length; C.$('.ch-shop', box).hidden = !can;
   C.$('.ch-left', box).textContent = !can ? '' : out ? '오늘 질문을 다 썼어요. 밤 12시가 지나면 다시 물어볼 수 있어요.' : `${H.left == null ? '' : `오늘 ${H.left}번 남음 (디스코드 /질문 포함) · `}AI라서 틀릴 수 있어요`;
-  grow();
+  picker(can); grow();
 }
 // 캐릭터가 있으면 글자가 말하는 빠르기로 나오고, 그동안 입이 움직여요. 누르면 한 번에 다 보여줘요.
 function speak(m) {
@@ -62,7 +64,27 @@ function speak(m) {
     step();
   });
 }
-/* ---------- 캐릭터 자리 (사고 고르는 건 상점 탭 shop.js) ---------- */
+/* ---------- 캐릭터 바꾸기: 가지고 있는 캐릭터 · 옷만. 사는 건 상점 탭 (shop.js) ---------- */
+const owns = (id) => !!me()?.chars?.owned?.includes(id);
+const any = () => CHARS.some((c) => owns(c.id));
+function picker(can) {
+  const el = C.$('.ch-pick', box), open = H.pick && can && any(); el.hidden = !open; C.$('.ch-shop', box).setAttribute('aria-expanded', open);
+  if (!open) { H.pickHtml = ''; return; }
+  const on = char(), worn = me().chars.wear?.[on?.id] ?? null, fits = (on?.fits ?? []).filter((f) => owns(`${on.id}/${f.id}`)), off = H.moving || H.busy || H.typed != null ? 'disabled' : '';
+  const one = (sel, attr, src, label) => `<button type="button" ${attr} class="${sel ? 'on' : ''}" aria-pressed="${sel}" ${off}>${src ? `<img src="${src}" alt="">` : '<span>🥕</span>'}<b>${C.esc(label)}</b></button>`;
+  const html = `<div class="ch-pick-top"><b>캐릭터 바꾸기</b><button type="button" data-close-pick aria-label="닫기">✕</button></div>
+    <div class="ch-pick-row">${CHARS.filter((c) => owns(c.id)).map((c) => one(on?.id === c.id, `data-set="${c.id}"`, img(c), c.name)).join('')}${one(!on, 'data-set=""', '', '캐릭터 없이')}</div>
+    ${fits.length ? `<div class="ch-pick-top"><b>옷 · 소품</b></div><div class="ch-pick-row">${one(!worn, 'data-wear=""', img(on), '기본 모습')}${fits.map((f) => one(worn === f.id, `data-wear="${f.id}"`, img({ id: `${on.id}/${f.id}` }), f.name)).join('')}</div>` : ''}
+    <a href="#/shop">상점에서 더 보기 ›</a>`;
+  if (html !== H.pickHtml) { const y = el.scrollTop; H.pickHtml = html; el.innerHTML = html; el.scrollTop = y; }
+}
+async function change(body) {
+  if (H.moving || H.busy || H.typed != null) return;
+  H.moving = true; draw();
+  try { took(await api('/gspi/shop', body)); } catch (e) { C.toast(e.message); }
+  H.moving = false; draw();
+}
+/* ---------- 캐릭터 자리 ---------- */
 let last;
 function stage() {
   const c = H.on ? char() : null, id = c?.id ?? null, fit = me()?.chars?.wear?.[id] ?? null, key = `${id}/${fit}`;
@@ -83,10 +105,11 @@ const count = (r) => { H.left = Math.max(0, r.perDay - r.used); };
 async function ask(q) {
   q = q.replace(/\s+/g, ' ').trim();
   if (!q || H.busy || H.left === 0) return;
-  const uid = H.uid, fresh = H.fresh;
+  const uid = H.uid, fresh = H.fresh, c = char()?.id; // c = 답한 캐릭터 (나중에 바꿔도 이름이 그대로 남게)
+  H.pick = false;
   H.log.push({ me: 1, t: q }); H.busy = true; H.fresh = false; H.typed = null; save(); draw(); feel('think');
   let m;
-  try { const r = await api('/ask', { q, fresh, char: char()?.id, mood: H.face }); count(r); m = { t: r.a, mood: r.mood }; } catch (e) { m = { t: `⚠️ ${e.message === 'Failed to fetch' ? '인터넷 연결을 확인해 주세요' : e.message}`, err: 1 }; if (fresh) H.fresh = true; }
+  try { const r = await api('/ask', { q, fresh, char: c, mood: H.face }); count(r); m = { t: r.a, mood: r.mood, c }; } catch (e) { m = { t: `⚠️ ${e.message === 'Failed to fetch' ? '인터넷 연결을 확인해 주세요' : e.message}`, err: 1 }; if (fresh) H.fresh = true; }
   H.busy = false;
   if (H.uid === uid) H.log.push(m); // 그사이 로그아웃했으면 버려요
   save(); if (H.uid === uid && H.on) await speak(m); draw();
@@ -99,6 +122,7 @@ export function sync(on) {
   if (!box) return;
   const st = publicState(), uid = me()?.uid ?? null, opened = on && !H.on;
   if (st && (uid || !token()) && uid !== H.uid) { H.log = []; H.fresh = false; H.uid = uid; H.left = null; H.asked = false; save(); }
+  if (!on) H.pick = false;
   H.on = on; box.hidden = !on; document.body.classList.toggle('chatting', on);
   AV.show(on);
   if (!on) return;
@@ -113,6 +137,7 @@ export function init(ctx) {
   C.$('.shell').insertAdjacentHTML('afterend', `<section id="chat" class="chat" aria-label="내전 챗봇" hidden>
       <div class="ch-stage av" aria-hidden="true"></div>
       <div class="ch-moods" role="group" aria-label="캐릭터 표정">${[['', '자동'], ...Object.entries(MOODS)].map(([k, label]) => `<button type="button" data-face="${k}"${k ? '' : ' title="답에 맞춰 저절로 바뀌어요"'}>${label}</button>`).join('')}</div><div class="ch-bar"><button class="ch-new">＋ 새 대화</button><a class="ch-shop" href="#/shop">🎭 캐릭터</a></div>
+      <div class="ch-pick" role="dialog" aria-label="캐릭터 바꾸기" hidden></div>
       <div class="ch-log"><div class="ch-in" aria-live="polite"></div></div>
       <form><div class="ch-box"><textarea rows="1" maxlength="200" placeholder="내전에 대해 무엇이든 물어보세요" aria-label="질문" enterkeyhint="send"></textarea><button class="ch-send" aria-label="보내기">↑</button></div><p class="ch-left"></p></form>
     </section>`);
@@ -120,6 +145,13 @@ export function init(ctx) {
   let face = null; try { face = localStorage.getItem(FACE); } catch { /* 저장이 안 되는 브라우저 */ }
   setFace(face, false);
   C.$('.ch-moods', box).onclick = (ev) => { const b = ev.target.closest('button'); if (b) setFace(b.dataset.face); };
+  C.$('.ch-shop', box).onclick = (ev) => { if (any()) { ev.preventDefault(); H.pick = !H.pick; draw(); } }; // 가진 캐릭터가 없으면 상점으로
+  C.$('.ch-pick', box).onclick = (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.closePick != null) { H.pick = false; draw(); } else if (b.dataset.set != null) { if ((char()?.id ?? '') !== b.dataset.set) change({ set: b.dataset.set || null }); } else change({ set: char().id, wear: b.dataset.wear || null });
+  };
+  document.addEventListener('pointerdown', (ev) => { if (H.pick && !ev.target.closest('.ch-pick, .ch-shop, .ch-stage, .ch-moods')) { H.pick = false; draw(); } });
+  document.addEventListener('keydown', (ev) => { if (H.pick && ev.key === 'Escape') { H.pick = false; draw(); } });
   C.$('.ch-new', box).onclick = () => { if (!H.busy) { H.log = []; H.fresh = true; save(); draw(); focus(); } };
   C.$('.ch-log', box).addEventListener('click', () => { if (H.typed != null) H.typed = null; });
   const send = () => { if (H.busy || H.left === 0 || !input.value.trim()) return; const q = input.value; input.value = ''; ask(q); };
