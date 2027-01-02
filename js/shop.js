@@ -26,7 +26,7 @@ function list() {
   ${rows.length ? `<div class="pd-grid">${rows.map(card).join('')}</div>` : '<section class="card"><p class="empty">아직 산 상품이 없어요</p></section>'}
   ${credit()}`;
 }
-const credit = () => '<p class="sh-credit">마오 · 하루 · 히요리: This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author’s sole discretion.</p>';
+const credit = () => '<p class="sh-credit">니지이로 마오: This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author’s sole discretion.</p>';
 
 // 지금 고른 상품: 옷을 고르면 그 옷, 아니면 캐릭터
 const picked = () => shopItem(P.fit ? `${P.char}/${P.fit}` : P.char);

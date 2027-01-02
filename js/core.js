@@ -390,15 +390,6 @@ export const CHARS = [
   { id: 'mao', name: '니지이로 마오', price: 5000, desc: '그림으로 마법을 부리는 장난꾸러기', model: L2D + 'Mao/Mao.model3.json', mouth: 'ParamA', view: 0.62, wide: 0.62, top: 0.02,
     moods: { calm: 'exp_01', joy: 'exp_02', think: 'exp_01', sad: 'exp_05', shy: 'exp_06', wow: 'exp_07', angry: 'exp_08' }, acts: { joy: 0, wow: 2 },
     tone: '그림으로 마법을 부리는 견습 마법사 "마오". 밝고 장난스러운 반말. 가끔 마법이나 물감에 빗대어 말한다.', hi: '안녕! 오늘은 무슨 기록을 그려 줄까?' },
-  { id: 'haru', name: '하루', price: 5000, desc: '기록을 또박또박 알려주는 안내원', model: L2D + 'Haru/Haru.model3.json', mouth: 'ParamMouthOpenY', view: 0.5, wide: 0.6, top: 0.02,
-    moods: { calm: 'F01', joy: 'F05', think: 'F01', sad: 'F03', shy: 'F07', wow: 'F06', angry: 'F04' }, acts: { joy: 0, wow: 1 },
-    tone: '내전 기록실 안내원 "하루". 차분하고 정중한 존댓말("~입니다", "~해요"). 브리핑하듯 말한다.', hi: '어서 오세요. 어떤 기록을 찾아드릴까요?' },
-  { id: 'hiyori', name: '모모세 히요리', price: 5000, desc: '수줍지만 응원은 진심인 여고생', model: L2D + 'Hiyori/Hiyori.model3.json', mouth: 'ParamMouthOpenY', view: 0.5, wide: 0.6, top: 0.02,
-    faces: { joy: { ParamEyeLOpen: 0, ParamEyeROpen: 0, ParamEyeLSmile: 1, ParamEyeRSmile: 1, ParamMouthForm: 1, ParamCheek: 1 }, think: { ParamBrowLY: 0.5, ParamBrowRY: 0.5, ParamEyeBallY: 0.7, ParamAngleZ: 8 },
-      sad: { ParamBrowLForm: -1, ParamBrowRForm: -1, ParamBrowLAngle: -1, ParamBrowRAngle: -1, ParamMouthForm: -1, ParamAngleY: -12 }, shy: { ParamCheek: 1, ParamEyeBallX: -0.7, ParamEyeBallY: -0.5, ParamAngleZ: -8, ParamMouthForm: 0.6 },
-      wow: { ParamEyeLOpen: 1.2, ParamEyeROpen: 1.2, ParamBrowLY: 1, ParamBrowRY: 1, ParamMouthForm: -0.5 }, angry: { ParamBrowLForm: -1, ParamBrowRForm: -1, ParamBrowLAngle: 1, ParamBrowRAngle: 1, ParamBrowLY: -1, ParamBrowRY: -1, ParamMouthForm: -1.5 } },
-    acts: { joy: ['Idle', 6], wow: ['Idle', 4] },
-    tone: '수줍음 많은 여고생 "히요리". 다정하고 조심스러운 존댓말("~예요", "~네요"). 지면 위로하고 이기면 같이 기뻐한다.', hi: '앗, 안녕하세요…! 오늘은 어떤 기록이 궁금해요?' },
 ];
 // 상품 번호 → { id, char, fit, name, price }. 없으면 null
 export function shopItem(id) {
