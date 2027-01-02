@@ -3,7 +3,7 @@ import { api, me, token, publicState, loginBtn, load } from './gspi.js';
 import { CHARS, MOODS, shopItem } from './core.js';
 import * as AV from './avatar.js';
 
-const P = { cat: 'all', sort: 'best', char: null, fit: undefined, cart: [], busy: false, ask: false }; // fit = 상품 화면에서 입혀 보는 옷 (null = 기본 옷), cart = 같이 살 옷
+const P = { cat: 'char', sort: 'best', char: null, fit: undefined, cart: [], busy: false, ask: false }; // fit = 상품 화면에서 입혀 보는 옷 (null = 기본 옷), cart = 같이 살 옷
 let C; // app.js 가 넘겨주는 도구들 { $, esc, toast, render, btn, chip }
 
 const n = (v) => Math.round(v).toLocaleString();
@@ -13,14 +13,15 @@ const img = (it) => `img/char/${it.id.replace('/', '-')}.webp`;
 
 // 목록에는 캐릭터만. 옷은 상품 화면에서 옵션으로 골라요
 const card = (c) => `<a class="pd" href="#/shop/${c.id}"><span class="pd-img"><img src="${img(c)}" alt="" loading="lazy">${has(c.id) ? `<em class="${mine().on === c.id ? 'on' : ''}">${mine().on === c.id ? '대화 중' : '보유'}</em>` : ''}</span>
-  <b>${C.esc(c.name)}</b><span class="pd-price num">${n(c.price)}<i>BP</i></span><small>${c.fits?.length ? `옷 · 소품 ${c.fits.length}개 추가 선택` : '기본 모습'}</small>${!has(c.id) && me()?.pid && me().bal < c.price ? `<small class="pd-short">${n(c.price - me().bal)} BP 더 필요해요</small>` : ''}</a>`;
+  <b>${C.esc(c.name)}</b><small>${C.esc(c.desc)}</small><span class="pd-price num">${n(c.price)}<i>BP</i></span><small>${c.fits?.length ? `옷 · 소품 ${c.fits.length}개 따로 판매` : '기본 모습'}</small>${!has(c.id) && me()?.pid && me().bal < c.price ? `<small class="pd-short">${n(c.price - me().bal)} BP 더 필요해요</small>` : ''}</a>`;
 
 function list() {
-  const cats = me()?.pid ? [['all', '전체'], ['mine', '내 보관함']] : [];
-  let rows = CHARS.filter((c) => (cats.length && P.cat === 'mine' ? has(c.id) : true));
+  const cats = [['char', `🎭 챗봇 캐릭터 ${CHARS.length}`], ...(me()?.pid ? [['mine', `내 보관함 ${CHARS.filter((c) => has(c.id)).length}`]] : [])];
+  let rows = CHARS.filter((c) => (P.cat === 'mine' && me()?.pid ? has(c.id) : true));
   if (P.sort !== 'best') rows = [...rows].sort((a, b) => (P.sort === 'low' ? a.price - b.price : b.price - a.price));
-  return `<section class="card sh-top"><div><h1>🛒 BP 상점</h1><p class="sub">챗봇에서 같이 대화할 캐릭터를 데려오세요.</p></div>${me()?.pid ? `<div class="sh-bal"><small>내 BP</small><b class="num">${n(me().bal)}</b></div>` : ''}</section>
-  <div class="sh-bar"><div class="chips">${cats.map(([k, label]) => C.chip(P.cat === k, 'shcat', k, label)).join('')}</div>
+  return `<section class="card sh-top"><div><h1>🛒 BP 상점</h1><p class="sub">챗봇에서 나와 대화할 <b>움직이는 캐릭터</b>와 <b>옷 · 소품</b>을 팔아요. 내전으로 모은 BP로 살 수 있어요.</p></div>${me()?.pid ? `<div class="sh-bal"><small>내 BP</small><b class="num">${n(me().bal)}</b></div>` : ''}</section>
+  <ol class="sh-how"><li><b>고르기</b><span>움직이는 모습과 표정을 미리 봐요</span></li><li><b>챗봇에 세우기</b><span>산 캐릭터가 챗봇 화면에 서 있어요</span></li><li><b>대화하기</b><span>캐릭터 말투로 내전 기록을 알려줘요</span></li></ol>
+  <div class="sh-bar"><div class="chips">${cats.map(([k, label]) => C.chip((me()?.pid ? P.cat : 'char') === k, 'shcat', k, label)).join('')}</div>
     <div class="sh-sort">${[['best', '추천순'], ['low', '낮은 가격순'], ['high', '높은 가격순']].map(([k, label]) => `<button data-act="shsort" data-id="${k}" class="${P.sort === k ? 'on' : ''}">${label}</button>`).join('')}</div></div>
   ${rows.length ? `<div class="pd-grid">${rows.map(card).join('')}</div>` : '<section class="card"><p class="empty">아직 데려온 캐릭터가 없어요</p></section>'}
   ${credit()}`;
@@ -63,7 +64,7 @@ function detail() {
       <blockquote>“${C.esc(c.hi)}”</blockquote>
       ${c.fits?.length ? `<h3>옷 · 소품 추가 선택</h3><p class="sub sh-hint">${worn ? `<b>${C.esc(worn.name)}</b> ${C.esc(worn.desc)}` : '그림을 누르면 입혀 볼 수 있어요.'}</p><div class="sh-fits">${[null, ...c.fits].map((f) => option(c, f)).join('')}</div>` : ''}
       <div class="sh-act">${buyBox(c)}</div>
-      <ul class="sh-notes"><li>한 번 사면 계속 쓸 수 있어요.</li><li>챗봇에 세우면 표정을 짓고, 말투도 캐릭터를 따라가요.</li></ul></div></section>
+      <ul class="sh-notes"><li>한 번 사면 계속 쓸 수 있어요.</li><li>챗봇에 세우면 이 캐릭터의 말투로 답해요. 표정은 챗봇 화면에서 직접 고를 수도 있어요.</li></ul></div></section>
   ${c.credit ? `<p class="sh-credit">${C.esc(c.credit)}</p>` : credit()}`;
 }
 export function view(sub = '') {

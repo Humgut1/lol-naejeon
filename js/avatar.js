@@ -3,7 +3,7 @@ import { CHARS } from './core.js';
 import { api, botUrl } from './gspi.js';
 
 const LIB = ['https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js', 'https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js', 'https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js'];
-const A = { app: null, model: null, id: null, want: null, el: null, full: false, mouth: 0, talk: false, t: 0, fit: {}, face: {}, sets: new Map(), ro: null };
+const A = { app: null, model: null, id: null, want: null, el: null, full: false, mouth: 0, talk: false, t: 0, fit: {}, face: {}, rest: 'calm', back: 0, sets: new Map(), ro: null };
 let libs = null;
 const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('캐릭터를 불러오지 못했어요')); document.head.append(s); });
 const loadLibs = () => (libs ??= LIB.reduce((p, u) => p.then(() => script(u)), Promise.resolve()).catch((e) => { libs = null; throw e; }));
@@ -51,7 +51,7 @@ export async function stand(el, id, { fit: wear = null, full = false } = {}) {
     A.app = new P.Application({ width: 10, height: 10, backgroundAlpha: 0, antialias: true, autoDensity: true, resolution: Math.min(2, devicePixelRatio) });
     A.ro = new ResizeObserver(fit);
     document.addEventListener('pointermove', (ev) => { if (!A.model || !A.el.clientHeight) return; const r = A.el.getBoundingClientRect(); A.model.focus(ev.clientX - r.left, ev.clientY - r.top); }); // 눈이 마우스를 따라와요
-    A.app.view.addEventListener('click', () => mood(['joy', 'shy', 'wow'][Math.floor(Math.random() * 3)], true));
+    A.app.view.addEventListener('click', () => { mood(['joy', 'shy', 'wow'][Math.floor(Math.random() * 3)], true); A.back = setTimeout(() => mood(A.rest), 3000); }); // 누르면 잠깐 반응하고 돌아와요
   }
   const c = charOf(id), src = c.priv ? botUrl((await api('/gspi/model', {})).base) + c.model : c.model; // priv = 로그인한 선수만 받는 모델
   const m = await P.live2d.Live2DModel.from(src, { autoInteract: false });
@@ -64,10 +64,12 @@ export const now = () => A.id; // 지금 그려져 있는 캐릭터
 export const show = (on) => { if (A.app) on ? A.app.start() : A.app.stop(); }; // 다른 탭에 있을 때는 그리지 않아요
 // 표정. act = 몸짓도 같이
 export function mood(name, act = false) {
+  clearTimeout(A.back);
   const c = charOf(A.id); if (!A.model || !c) return;
   const e = c.moods?.[name] ?? c.moods?.calm; if (e) A.model.expression(e);
   A.face = c.faces?.[name] ?? {};
   const g = act ? c.acts?.[name] : null; if (g != null) A.model.motion(...(Array.isArray(g) ? g : ['TapBody', g]), 3);
 }
+export const rest = (name) => { A.rest = name; }; // 가만히 있을 때의 표정
 export const talking = (on) => { A.talk = on; };
 export const ready = () => !!A.model;

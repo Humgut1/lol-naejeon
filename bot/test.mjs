@@ -640,6 +640,11 @@ assert.match(r.data.content, /🥇/);
   r = await shop({ set: null }); assert.deepEqual([r.on, r.wear.tst], [null, 'maid']); r = await shop({ set: 'tst', wear: null }); assert.deepEqual([r.on, r.wear.tst], ['tst', null]);
   assert.equal((await shop({ set: 'tst/maid' })).status, 400); assert.equal((await shop({ set: 'tst', wear: 'zzz' })).status, 400);
   assert.deepEqual(takeMood('[기쁨] 이겼어요'), { mood: 'joy', a: '이겼어요' }); assert.deepEqual(takeMood('[17판] 그대로'), { mood: 'calm', a: '[17판] 그대로' });
+  // 사람이 고른 기분: 목록에 있는 것만 말투 안내에 들어가요
+  const said = []; claude = (b) => { said.push(b.system.at(-1).text); return Response.json({ id: 'm', type: 'message', role: 'assistant', content: [{ type: 'text', text: '[기쁨] 네' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }); };
+  const feel = async (mood) => (await worker.fetch(new Request('https://bot.test/ask', { method: 'POST', headers: { authorization: 'Bearer ' + tok }, body: JSON.stringify({ q: '안녕', char: 'tst', mood }) }), { ...env2, ANTHROPIC_API_KEY: 'sk-test' }, ctx)).json();
+  assert.deepEqual([(await feel('angry')).a, (await feel(null)).mood], ['네', 'joy']); await feel('constructor'); await feel({ x: 1 });
+  assert.match(said[0], /지금 기분은 "분함"으로/); for (const x of said.slice(1)) { assert.match(x, /시험 말투/); assert.doesNotMatch(x, /지금 기분은/); }
   // 공개하면 안 되는 모델: 등록한 선수가 받은 주소로만, 정해진 파일만
   Object.assign(CHARS.at(-1), { priv: true, model: 'tst/a.model3.json' });
   const files = { 'tst/a.model3.json': '{}', 'tst/tex/t_0.png': 'PNG', 'mao/x.json': '{}', 'tst/note.txt': 'x' };

@@ -218,21 +218,21 @@ const text = (res) => res.content.filter((b) => b.type === 'text').map((b) => b.
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
 // 캐릭터를 세워 두었으면 말투를 덧붙여요. 공통 지시문의 캐시가 깨지지 않게 뒤에 따로 붙여요.
-const persona = (c) => `지금은 아래 캐릭터로 답한다. 말투만 캐릭터를 따르고, 숫자와 사실에 대한 규칙은 위와 똑같이 지킨다.
-캐릭터: ${c.tone}
+const persona = (c, mood) => `지금은 아래 캐릭터로 답한다. 말투만 캐릭터를 따르고, 숫자와 사실에 대한 규칙은 위와 똑같이 지킨다.
+캐릭터: ${c.tone}${mood ? `\n지금 기분은 "${MOODS[mood]}"으로 정해져 있다. 이 기분이 말투에 드러나게 답한다. 사실을 바꾸거나 사람을 깎아내리지는 않는다.` : ''}
 답의 맨 앞에 지금 기분을 [${Object.values(MOODS).join('|')}] 가운데 하나로 적는다. 예: [기쁨] ...`;
 export function takeMood(a) { // "[기쁨] 답" → { mood: 'joy', a: '답' }
   const m = a.match(/^\s*\[([^\]\n]{1,6})\]\s*/), k = m && Object.keys(MOODS).find((x) => MOODS[x] === m[1].trim());
   return k ? { mood: k, a: a.slice(m[0].length) } : { mood: 'calm', a };
 }
-async function talk(env, c, me, q, prev, use, started, char) {
+async function talk(env, c, me, q, prev, use, started, char, mood) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
   const now = Date.now(), today = kstDay(now);
   const messages = [
     ...prev.flatMap((p) => [{ role: 'user', content: p.q }, { role: 'assistant', content: p.a }]),
     { role: 'user', content: `오늘: ${today} (${WEEK[new Date(now + KST).getUTCDay()]}요일)\n질문한 사람: ${me.name}\n질문: ${q}` },
   ];
-  const system = [{ type: 'text', text: systemPrompt(c.all, env.SITE_URL), cache_control: { type: 'ephemeral' } }, ...(char ? [{ type: 'text', text: persona(char) }] : [])];
+  const system = [{ type: 'text', text: systemPrompt(c.all, env.SITE_URL), cache_control: { type: 'ephemeral' } }, ...(char ? [{ type: 'text', text: persona(char, mood) }] : [])];
   for (let n = 1; ; n++) {
     const spent = Date.now() - started, last = n >= ASK.rounds || spent > ASK.soft; // 마지막에는 도구를 막아서 찾은 데까지로 답하게 해요
     const res = await client.messages.create({ model: MODEL, max_tokens: ASK.maxTokens, output_config: { effort: 'low' }, system, tools: toolDefs, tool_choice: { type: last ? 'none' : 'auto' }, messages },
@@ -258,7 +258,7 @@ function sorry(e) {
 
 export async function answer(env, opts) { return (await answerAs(env, opts)).a; }
 // 사이트는 캐릭터(char)와 기분(mood)도 같이 써요
-async function answerAs(env, { uid, q, load, fresh = false, char = null }) {
+async function answerAs(env, { uid, q, load, fresh = false, char = null, mood = null }) {
   const started = Date.now(), all = await load();
   const me = all.players.find((p) => p.discordId === uid);
   if (!me) return { a: '내전 선수로 등록한 사람만 물어볼 수 있어요. `/등록` 을 먼저 해주세요.' };
@@ -270,7 +270,7 @@ async function answerAs(env, { uid, q, load, fresh = false, char = null }) {
   let out;
   try {
     const cfg = mmrConfig((await bank(env, 'kvGet', { k: 'mmr' })).v);
-    out = await talk(env, { env, all, cfg, mmr: computeMMR(all.players, all.matches, all.R, cfg) }, me, q, s.prev, use, started, char);
+    out = await talk(env, { env, all, cfg, mmr: computeMMR(all.players, all.matches, all.R, cfg) }, me, q, s.prev, use, started, char, mood);
     if (char && out.a) out = takeMood(out.a);
   } catch (e) { out = { msg: sorry(e) }; }
   const a = out.a && (out.a.length > 1600 ? out.a.slice(0, 1600) + '…' : out.a);
@@ -279,7 +279,7 @@ async function answerAs(env, { uid, q, load, fresh = false, char = null }) {
 }
 
 // 사이트 대화창: 디스코드로 로그인한 사람이 묻고 답을 받아요. 횟수는 디스코드 계정으로 세니 /질문 과 합쳐져요.
-//   GET /ask = 오늘 쓴 횟수, POST /ask { q, fresh } = 묻기
+//   GET /ask = 오늘 쓴 횟수, POST /ask { q, fresh, char, mood } = 묻기 (mood = 사람이 고른 기분, 없으면 자동)
 export async function handleAsk(request, env, deps) {
   const site = new URL(env.SITE_URL).origin, from = request.headers.get('origin') ?? '';
   const cors = { 'access-control-allow-origin': from === site || /^http:\/\/localhost(:\d+)?$/.test(from) ? from : site, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, OPTIONS', vary: 'origin' };
@@ -295,7 +295,7 @@ export async function handleAsk(request, env, deps) {
     const b = await request.json().catch(() => null), q = String(b?.q ?? '').replace(/\s+/g, ' ').trim();
     if (!q) return reply(400, { error: '궁금한 걸 적어주세요' });
     if (q.length > 200) return reply(400, { error: '질문은 200자까지 적을 수 있어요' });
-    const r = await answerAs(env, { uid, q, load: () => deps.loadAll(env), fresh: b.fresh === true, char: CHARS.find((c) => c.id === b.char) ?? null }); // fresh = 새 대화의 첫 질문
+    const r = await answerAs(env, { uid, q, load: () => deps.loadAll(env), fresh: b.fresh === true, char: CHARS.find((c) => c.id === b.char) ?? null, mood: Object.hasOwn(MOODS, String(b.mood)) ? b.mood : null }); // fresh = 새 대화의 첫 질문
     return reply(200, { ...r, ...(await count()) });
   } catch (e) { console.log('/ask 실패', e.message); return reply(500, { error: '답을 가져오지 못했어요. 잠시 뒤 다시 물어봐 주세요' }); }
 }
