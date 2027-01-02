@@ -18,6 +18,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS late (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, by TEXT NOT NULL, pid TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT, title TEXT, day TEXT NOT NULL,
      mode TEXT NOT NULL, min INTEGER NOT NULL, fee INTEGER NOT NULL, memo TEXT, status TEXT NOT NULL DEFAULT 'pending', paid INTEGER, judge TEXT, img INTEGER NOT NULL DEFAULT 0)`,
   'CREATE TABLE IF NOT EXISTS late_img (id INTEGER PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL)',
+  // 디스코드 /질문: 한 줄 = 질문 하나. 쓴 토큰(tin · cr 캐시 읽기 · cw 캐시 쓰기 · tout)과 비용(usd). q · a 는 이어서 물을 때만 쓰고 하루 뒤 지워요.
+  `CREATE TABLE IF NOT EXISTS asks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, uid TEXT NOT NULL, q TEXT, a TEXT, calls INTEGER NOT NULL DEFAULT 0,
+     tin INTEGER NOT NULL DEFAULT 0, cr INTEGER NOT NULL DEFAULT 0, cw INTEGER NOT NULL DEFAULT 0, tout INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0)`,
   'CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, pid TEXT NOT NULL, ts INTEGER NOT NULL, text TEXT NOT NULL, del INTEGER NOT NULL DEFAULT 0)',
 ];
 const bad = (msg) => { throw new Error(msg); };
@@ -178,6 +181,24 @@ export class Bank {
     this.run('DELETE FROM late WHERE id = ?', r.id); this.run('DELETE FROM late_img WHERE id = ?', r.id);
     return this.op_lateList();
   }
+
+  /* ---------- 디스코드 /질문 ---------- */
+  // 오늘 쓴 만큼을 보고 받을지 정해요. perDay = 한 사람 하루 횟수, usdDay = 모두 합쳐 하루 비용 한도, day = 오늘 0시, keep = 이어 묻기로 치는 시간
+  op_askStart({ uid, q, perDay, usdDay, day, keep, now = Date.now() }) {
+    this.run('UPDATE asks SET q = NULL, a = NULL WHERE q IS NOT NULL AND ts < ?', now - 86400e3);
+    const used = this.all('SELECT COUNT(*) AS n FROM asks WHERE uid = ? AND ts >= ?', uid, day)[0].n;
+    if (used >= perDay) return { stop: 'person' };
+    if (this.all('SELECT COALESCE(SUM(usd), 0) AS s FROM asks WHERE ts >= ?', day)[0].s >= usdDay) return { stop: 'all' };
+    const prev = this.all('SELECT q, a FROM asks WHERE uid = ? AND ts >= ? AND a IS NOT NULL ORDER BY id DESC LIMIT 1', uid, now - keep)[0] ?? null;
+    this.run('INSERT INTO asks (ts, uid, q) VALUES (?, ?, ?)', now, uid, q);
+    return { id: this.all('SELECT MAX(id) AS id FROM asks')[0].id, used: used + 1, prev };
+  }
+  // 비용은 실패한 질문도 적어요. 답을 못 한 질문(a 없음, 비용 0)은 횟수에서 빼요.
+  op_askDone({ id, a = null, calls, tin, cr, cw, tout, usd }) {
+    if (!a && !(usd > 0)) this.run('DELETE FROM asks WHERE id = ?', id);
+    else this.run('UPDATE asks SET a = ?, calls = ?, tin = ?, cr = ?, cw = ?, tout = ?, usd = ? WHERE id = ?', a, calls, tin, cr, cw, tout, usd, id);
+  }
+  op_askStats({ since }) { return this.all('SELECT COUNT(*) AS n, COUNT(DISTINCT uid) AS people, COALESCE(SUM(usd), 0) AS usd, COALESCE(SUM(calls), 0) AS calls, COALESCE(SUM(tin + cr + cw), 0) AS tin, COALESCE(SUM(tout), 0) AS tout FROM asks WHERE ts >= ? AND usd > 0', since)[0]; }
 
   /* ---------- 거래 ---------- */
   // 사기: amount(BP)만큼. 팔기: shares(100만분의 1주 단위) 또는 amount(BP어치) 또는 all(전부).

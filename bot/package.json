@@ -8,6 +8,7 @@
     "test": "node test.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "discord-interactions": "^4.1.0"
   },
   "devDependencies": {

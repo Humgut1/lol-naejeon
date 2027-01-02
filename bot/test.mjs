@@ -19,6 +19,7 @@ const players = JSON.parse(files.players.text);
 players.slice(0, 10).forEach((p, n) => (p.discordId = String(1000 + n)));
 files.players.text = JSON.stringify(players);
 const patches = [];
+let claude = () => { throw new Error('Claude 를 부르면 안 되는 곳이에요'); }; // /질문 테스트에서 바꿔 끼워요
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   if (url.startsWith('https://discord.com/')) { patches.push(JSON.parse(init.body)); return new Response('{}'); }
@@ -28,6 +29,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (url.includes('/league/v4/entries/by-puuid/PU')) return new Response(JSON.stringify([{ queueType: 'RANKED_FLEX_SR', tier: 'GOLD', rank: 'I' }, { queueType: 'RANKED_SOLO_5x5', tier: 'EMERALD', rank: 'II' }]));
     if (url.includes('/champion-masteries/by-puuid/PU/top')) return new Response(JSON.stringify([{ championId: 103 }, { championId: 64 }]));
   }
+  if (url.startsWith('https://api.anthropic.com/')) return claude(JSON.parse(init.body), new Headers(init.headers));
   if (url.includes('ddragon')) return new Response(JSON.stringify(url.endsWith('versions.json') ? ['1.0.0'] : { data: { Ahri: { key: '103', name: '아리' }, LeeSin: { key: '64', name: '리 신' } } }));
   const f = files[url.match(/data\/(\w+)\.json/)[1]];
   if (init.method === 'PUT') {
@@ -550,5 +552,53 @@ assert.match(r.data.content, /🥇/);
   assert.equal((await J('/late/del', { token: tok, body: { id: lr.id } })).rows.length, 2);
   assert.equal((await J('/late/del', { token: adminTok, body: { id: r2 } })).rows.length, 1);
   assert.equal((await api('/late/list', { method: 'OPTIONS' })).status, 204);
+}
+
+// /질문: Claude 가 도구로 기록을 찾아보고 답하기 (가짜 Claude)
+{
+  const ask = (q, id = '1000') => send({ type: 2, data: { name: '질문', options: [{ name: '내용', value: q }] }, member: { user: { id, username: 'u' } } });
+  const lastMsg = () => patches.at(-1).content, asks = () => db.prepare('SELECT * FROM asks ORDER BY id').all();
+  const res = (content, stop_reason, usage = {}) => Response.json({ id: 'msg', type: 'message', role: 'assistant', model: 'm', content, stop_reason, usage: { input_tokens: 1000, output_tokens: 200, cache_creation_input_tokens: 0, cache_read_input_tokens: 4000, ...usage } });
+  const think = { type: 'thinking', thinking: '', signature: 'sig' };
+  // 키가 없으면 나에게만 안내
+  r = await ask('누가 제일 잘해?'); assert.equal(r.type, 4); assert.equal(r.data.flags, 64); assert.match(r.data.content, /준비 중/);
+  env.ANTHROPIC_API_KEY = 'sk-test';
+  const reqs = [], who = JSON.parse(files.players.text).find((p) => p.discordId === '1000');
+  claude = (b, h) => { reqs.push(b); assert.equal(h.get('authorization'), 'Bearer sk-test');
+    return reqs.length === 1
+      ? res([think, { type: 'tool_use', id: 't1', name: 'ranking', input: { metric: 'KDA', min_games: 1 } }, { type: 'tool_use', id: 't2', name: 'player', input: { name: '없는 사람' } }], 'tool_use')
+      : res([think, { type: 'text', text: '**누구**예요 @everyone' }], 'end_turn'); };
+  r = await ask('KDA *제일* 높은 사람?'); assert.equal(r.type, 5, '3초 안에 먼저 응답해요');
+  assert.equal(lastMsg(), '💬 **KDA \\*제일\\* 높은 사람?**\n**누구**예요 @everyone'); assert.deepEqual(patches.at(-1).allowed_mentions, { parse: [] });
+  assert.equal(reqs.length, 2); assert.match(reqs[0].messages[0].content, new RegExp(`질문한 사람: ${who.name}`));
+  for (const t of reqs[0].tools) for (const k of Object.keys(t.input_schema.properties)) assert.match(k, /^[a-zA-Z0-9_.-]{1,64}$/, '도구 입력 이름은 영문만 돼요');
+  assert.deepEqual(reqs[0].system, reqs[1].system); assert.deepEqual(reqs[0].tools, reqs[1].tools);
+  assert.deepEqual(reqs[1].messages[1].content[0], think, '생각 블록은 받은 그대로 돌려보내요');
+  const [ok1, no1] = reqs[1].messages[2].content;
+  assert.ok(!ok1.is_error && JSON.parse(ok1.content).순위, ok1.content); assert.ok(no1.is_error); assert.match(no1.content, /찾지 못했어요/);
+  const a1 = asks().at(-1); assert.deepEqual([a1.calls, a1.tin, a1.cr, a1.tout], [2, 2000, 8000, 400]); assert.ok(Math.abs(a1.usd - 0.00048) < 1e-9);
+  // 이어서 묻기: 방금 묻고 답한 글이 같이 가요. 다른 사람에게는 안 가요
+  reqs.length = 1; await ask('그럼 꼴등은?'); assert.deepEqual(reqs[1].messages.slice(0, 2).map((m) => m.role), ['user', 'assistant']); assert.match(reqs[1].messages[2].content, /꼴등/);
+  reqs.length = 1; await ask('안녕', '1001'); assert.equal(reqs[1].messages.length, 1);
+  // 도구만 계속 부르면 마지막에는 도구를 막아요
+  let n = 0; claude = (b) => (b.tool_choice.type === 'none' ? res([{ type: 'text', text: '여기까지' }], 'end_turn') : res([{ type: 'tool_use', id: 't' + ++n, name: 'late', input: {} }], 'tool_use'));
+  await ask('계속'); assert.match(lastMsg(), /여기까지$/); assert.equal(n, 4);
+  // 거절 · 오류 · 크레딧 소진
+  claude = () => res([], 'refusal'); await ask('이상한 질문'); assert.match(lastMsg(), /답할 수 없어요/);
+  const before2 = asks().length;
+  claude = () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }, { status: 400 });
+  await ask('크레딧?'); assert.match(lastMsg(), /크레딧을 다 썼거나/); assert.equal(asks().length, before2, '답을 못 하고 비용도 없으면 횟수에서 빼요');
+  claude = () => Response.json({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, { status: 401 });
+  await ask('키?'); assert.match(lastMsg(), /API 키가 맞지 않아요/); assert.ok(!lastMsg().includes('sk-test'));
+  // 등록 안 한 사람 · 하루 횟수 · 하루 비용 한도에서는 Claude 를 부르지 않아요
+  claude = () => { throw new Error('부르면 안 돼요'); };
+  await ask('나 누구야', '424242'); assert.match(lastMsg(), /등록한 사람만/);
+  for (let k = 0; k < 30; k++) db.prepare("INSERT INTO asks (ts, uid, usd) VALUES (?, '1002', 0.001)").run(Date.now());
+  await ask('또', '1002'); assert.match(lastMsg(), /30번을 다 썼어요/);
+  // 관리자에게 이번 달 사용량
+  env.ADMIN_IDS = [env.ADMIN_IDS, '1000'].filter(Boolean).join(',');
+  r = await send({ type: 2, data: { name: '관리자' } }); assert.match(r.data.content, /이번 달 `\/질문` \d+번 \(\d명\) · 약 \$0\.\d+/);
+  db.prepare("INSERT INTO asks (ts, uid, usd) VALUES (?, 'x', 3)").run(Date.now());
+  await ask('또', '1003'); assert.match(lastMsg(), /질문 비용을 모두 썼어요/);
 }
 console.log('\n모든 테스트 통과');

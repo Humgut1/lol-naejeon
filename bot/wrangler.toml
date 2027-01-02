@@ -16,6 +16,7 @@ DISCORD_PUBLIC_KEY = "404ba52d38b0078dd620f44c48e635e22e0addd8d44a189d2f6fb31107
 
 # 비밀 값은 여기에 적지 말고 `npx wrangler secret put GITHUB_TOKEN` 이나 Cloudflare 대시보드로 넣어요: GITHUB_TOKEN, DISCORD_TOKEN, RIOT_API_KEY,
 # RESULT_WEBHOOK (경기 결과 카드를 올릴 채널의 웹후크 주소, 선택)
+# ANTHROPIC_API_KEY (디스코드 /질문 용 Claude API 키. 없으면 "준비 중"이라고만 답해요)
 # DISCORD_CLIENT_SECRET (사이트의 "디스코드로 로그인"용. 개발자 포털 > OAuth2 > Client Secret)
 
 # 포인트(BP)와 건스피 거래 기록을 저장하는 곳 (Durable Object, SQLite)

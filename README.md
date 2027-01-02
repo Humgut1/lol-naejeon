@@ -35,6 +35,7 @@
 | `/모집` | 참가·취소 버튼으로 선착순 10명, 나머지는 대기 |
 | `/리플레이` | 리플레이 올리기 링크 받기 (12시간, 나에게만 보임) |
 | `/랭킹` | 협곡/칼바람 승수 상위 10명 |
+| `/질문` | 전적 · 통계 · 레이팅 · 매치업 · 붐스닥 · 지각비를 말로 물으면 Claude가 기록을 찾아보고 답해요 (등록 선수만, 하루 30번. 시크릿 `ANTHROPIC_API_KEY` 필요) |
 
 ### 봇 배포
 
@@ -45,7 +46,7 @@ npm test          # 디스코드·GitHub를 흉내 낸 테스트
 npm run deploy    # Cloudflare에 배포
 ```
 
-- 비밀 값은 파일에 적지 말고 `npx wrangler secret put <이름>` 이나 Cloudflare 대시보드로 넣어요: `GITHUB_TOKEN`, `DISCORD_TOKEN`, `RIOT_API_KEY`, `RESULT_WEBHOOK`(선택).
+- 비밀 값은 파일에 적지 말고 `npx wrangler secret put <이름>` 이나 Cloudflare 대시보드로 넣어요: `GITHUB_TOKEN`, `DISCORD_TOKEN`, `RIOT_API_KEY`, `ANTHROPIC_API_KEY`(`/질문`용), `RESULT_WEBHOOK`(선택).
 - 비밀이 아닌 설정(저장소, 브랜치, 사이트 주소, 디스코드 앱 ID·공개 키)은 `bot/wrangler.toml`에 있어요.
 - 룰을 추가했거나 명령어를 바꿨으면 봇 주소 뒤에 `/register` 를 붙여 한 번 열거나 `npm run register` 로 슬래시 명령어를 다시 등록해요.
 - 사이트가 리플레이를 보내는 봇 주소는 `js/app.js` 맨 위 `BOT` 에 있어요.

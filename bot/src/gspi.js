@@ -111,7 +111,7 @@ async function runOrders(env, key) {
   catch (e) { console.log('예약 체결 실패', key, e.message); }
 }
 const liveKeys = () => TICKERS.filter((t) => !t.inv).map((t) => t.id);
-async function liveAll(env) { return Object.fromEntries(await Promise.all(liveKeys().map(async (k) => [k, (await bank(env, 'kvGet', { k: 'live:' + k })).v ?? { st: 'open' }]))); }
+export async function liveAll(env) { return Object.fromEntries(await Promise.all(liveKeys().map(async (k) => [k, (await bank(env, 'kvGet', { k: 'live:' + k })).v ?? { st: 'open' }]))); }
 
 /* ---------- 디스코드 로그인 (OAuth) ---------- */
 async function authLogin(request, env) {

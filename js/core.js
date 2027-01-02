@@ -29,7 +29,8 @@ export const tierLabel = (p) => (!p.tier ? '미등록' : p.division ? `${p.tier}
 // only: 'sr' | 'aram' 을 주면 그 종류의 경기만 집계해요 (협곡 기록과 칼바람 기록을 따로 볼 때).
 // 리플레이로 올라온 경기만 전적 · 통계 · BP · 레이팅에 넣어요 (사용자 결정 2026-12-16)
 export const isReplay = (m) => m.source === 'replay';
-export function computeStats(players, matches, R, only = null) {
+// pick(e, m): 이 선수 기록을 셀지 고르는 함수 (라인별 · 챔피언별로 따로 볼 때. 디스코드 /질문 이 써요)
+export function computeStats(players, matches, R, only = null, pick = null) {
   const st = {};
   for (const p of players) {
     st[p.id] = { g: 0, w: 0, k: 0, d: 0, a: 0, kg: 0, pos: {}, champ: {}, duo: {}, form: [], dmg: 0, dg: 0, taken: 0, heal: 0, cs: 0, gold: 0, vision: 0, dur: 0, tk: 0, mvp: { dmg: 0, tank: 0, care: 0 }, quadra: 0, penta: 0,
@@ -42,7 +43,7 @@ export function computeStats(players, matches, R, only = null) {
     if (!pool || (only && pool !== only)) continue;
     const best = mvp(m);
     for (const k of Object.keys(best)) if (st[best[k]]) st[best[k]].mvp[k]++;
-    const sides = ['blue', 'red'].map((side) => ({ side, win: m.winner === side, team: m.teams[side].filter((e) => st[e.player]) }));
+    const sides = ['blue', 'red'].map((side) => ({ side, win: m.winner === side, team: m.teams[side].filter((e) => st[e.player] && (!pick || pick(e, m))) }));
     for (const s of sides) for (const e of s.team) { const g = st[e.player].pg[pool]; g.g++; if (s.win) g.w++; }
     for (const s of sides) for (const e of s.team) {
       const x = st[e.player];

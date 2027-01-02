@@ -5,6 +5,7 @@ import { buildCommands } from './commands.js';
 import { Bank } from './bank.js';
 import { hasBank, bank, syncEarn, handleGspi, onCron, sessionToken, isAdmin } from './gspi.js';
 import { handleLate } from './late.js';
+import { answer, askUsage } from './ask.js';
 import { statPlayers } from '../../js/rofl.js';
 import { POS, POS_KO, MVP_KO, tierLabel, computeStats, balance, mvp, riotNorm, findByRiot, computeMMR, mmrConfig, laneRater } from '../../js/core.js';
 
@@ -314,8 +315,15 @@ async function checkTicket(env, ticket) {
 }
 async function cmdAdmin(i, env) {
   if (!isAdmin(env, actor(i))) return whisper('관리자만 쓸 수 있어요.');
-  return json({ type: 4, data: { flags: EPHEMERAL, content: '🛠️ 관리자 페이지예요. 이 링크는 나에게만 보이고, 누르면 이 브라우저에 로그인돼요.',
+  return json({ type: 4, data: { flags: EPHEMERAL, content: '🛠️ 관리자 페이지예요. 이 링크는 나에게만 보이고, 누르면 이 브라우저에 로그인돼요.' + await askUsage(env),
     components: [row({ type: 2, style: 5, label: '관리자 페이지 열기', url: `${env.SITE_URL}#/admin?s=${await sessionToken(env, actor(i))}` })] } });
+}
+// /질문: 말로 물으면 Claude 가 기록을 찾아보고 답해요 (ask.js). 답이 3초를 넘기니 먼저 "생각 중"을 띄워요.
+function cmdAsk(i, env, ctx) {
+  const q = String(opt(i, '내용') ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!q) return whisper('궁금한 걸 적어주세요.');
+  if (!env.ANTHROPIC_API_KEY || !hasBank(env)) return whisper('질문 기능은 아직 준비 중이에요. (관리자: Cloudflare 시크릿 ANTHROPIC_API_KEY 가 필요해요)');
+  return later(i, ctx, { type: 5 }, async () => `💬 **${q.replace(/([*_`~|\\])/g, '\\$1')}**\n${await answer(env, { uid: actor(i), q, load: () => loadAll(env) })}`);
 }
 // /설명서: 사이트의 사용 설명서 페이지로 가는 버튼을 채널에 올려요
 function cmdGuide(i, env) {
@@ -598,6 +606,7 @@ export default {
         if (i.data.name === '리플레이') return await cmdReplay(i, env);
         if (i.data.name === '관리자') return await cmdAdmin(i, env);
         if (i.data.name === '설명서') return cmdGuide(i, env);
+        if (i.data.name === '질문') return cmdAsk(i, env, ctx);
         if (i.data.name === '등록') return later(i, ctx, { type: 5, data: { flags: EPHEMERAL } }, () => doRegister(i, env));
       }
       if (i.type === 3) {
