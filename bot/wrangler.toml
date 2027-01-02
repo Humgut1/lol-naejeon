@@ -28,6 +28,11 @@ class_name = "Bank"
 tag = "v1"
 new_sqlite_classes = ["Bank"]
 
+# 공개하면 안 되는 캐릭터 모델 파일 (<캐릭터>/<파일>). 로그인한 선수에게만 /gspi/model 로 내려줘요
+[[kv_namespaces]]
+binding = "MODELS"
+id = "4e38f6781a8c4e9192eddaa131ebcf70"
+
 # 10분마다 건스피 가격(솔랭 점수)을 새로 받아와요
 [triggers]
 crons = ["* * * * *"]

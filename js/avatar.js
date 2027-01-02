@@ -25,8 +25,10 @@ function onFrame() {
   A.mouth += (goal - A.mouth) * Math.min(1, dt / 45);
   // 옷 · 표정 값: 천천히 바뀌었다가, 빠지면 원래 움직임으로 돌아가요
   const want = { ...A.face, ...A.fit };
-  for (const [id, v] of Object.entries(want)) { const x = A.sets.get(id); if (x) x.v += (v - x.v) * Math.min(1, dt / 90); else A.sets.set(id, { v, w: id in A.fit ? 1 : 0 }); }
+  if (A.talk) for (const k of charOf(A.id).hush ?? []) delete want[k];
+  for (const [id, v] of Object.entries(want)) { const x = A.sets.get(id); if (id in A.fit) A.sets.set(id, { v, w: 1, fit: 1 }); else if (x) x.v += (v - x.v) * Math.min(1, dt / 90); else A.sets.set(id, { v, w: 0 }); }
   for (const [id, x] of A.sets) {
+    if (x.fit && !(id in want)) { A.sets.delete(id); continue; } // 옷은 한 번에 갈아입어요
     x.w += ((id in want ? 1 : 0) - x.w) * Math.min(1, dt / 90);
     if (!(id in want) && x.w < 0.01) A.sets.delete(id); else im.coreModel.setParameterValueById(id, x.v, x.w);
   }

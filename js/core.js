@@ -385,8 +385,21 @@ export function lateFee(mode, min) {
 // tone = 봇에게 주는 말투. moods = 기분 → 표정 파일(없는 모델은 faces = 기분 → 얼굴 값), acts = 기분 → 몸짓(TapBody 번호 또는 [묶음, 번호]). view · wide · top = 화면에 맞추는 값 (js/avatar.js)
 // fits = 따로 파는 옷 [{ id, name, price, desc, set: { 모델 값 이름: 값 } }]. 상품 번호는 '캐릭터' 또는 '캐릭터/옷', 그림은 img/char/<번호의 / 를 - 로>.webp
 // priv: true = 공개 저장소에 올리면 안 되는 모델. model 에는 '<캐릭터>/<파일>' 만 적고, 파일은 봇의 KV 저장소(MODELS)에서 로그인한 선수에게만 내려줘요
+// 루나 · 로제 (BOOTH 우사네코 메모리의 무료 모델) 는 표정 값 이름이 같고 우는 눈만 달라요. hush = 말하는 동안 꺼 둘 값 (입을 가리는 특별한 입 모양)
+const USA = (cry) => ({ priv: true, mouth: 'ParamMouthOpenY', view: 0.46, wide: 0.34, top: 0.045, hush: ['Param3', 'e2_Param10', 'e2_Param11', 'e2_Param16'], credit: 'Live2D Model: うさねこメモリー (Usaneko Memory)',
+  faces: { joy: { ParamEyeLOpen: 0, ParamEyeROpen: 0, Param80: 1, ParamMouthForm: 1, e_Param52: 1 }, think: { e_Param56: 1, ParamEyeBallY: 0.6, ParamBrowLY: 0.5, ParamBrowRY: 0.5 },
+    sad: { [cry]: 1, e2_Param10: 1, Param3: 0, ParamBrowLAngle: 1, ParamBrowRAngle: 1, ParamBrowLForm: -1, ParamBrowRForm: -1 }, shy: { e2_ParamCheek: 1, ParamMouthForm: 0.6, ParamEyeBallX: -0.6, ParamEyeBallY: -0.4, e_Param48: 1 },
+    wow: { e2_Param11: 1, Param3: 0, ParamBrowLY: 1, ParamBrowRY: 1, e_Param58: 1 }, angry: { e2_Param16: 1, Param3: 0, ParamBrowLAngle: -1, ParamBrowRAngle: -1, ParamBrowLForm: -0.6, ParamBrowRForm: -0.6, e_Param110: 24 } } });
 const L2D = 'https://cdn.jsdelivr.net/gh/Live2D/CubismWebSamples@5-r.5/Samples/Resources/';
 export const CHARS = [
+  { id: 'luna', name: '루나', price: 5000, desc: '나긋나긋하게 챙겨 주는 은발 간호사', model: 'luna/m.model3.json', ...USA('Param520'),
+    tone: '은발 간호사 "루나". 나긋나긋하고 다정한 존댓말("~해요", "~할까요?"). 진 사람은 토닥이고, 기록을 진료하듯 살펴본다.', hi: '어서 와요. 오늘은 어떤 기록을 살펴볼까요?',
+    fits: [{ id: 'dress', name: '별빛 드레스', price: 2000, desc: '하얀 코트와 남색 리본', set: { V0100Param44: 1, V0101_Param3: 0 } }, { id: 'rabbit', name: '토끼 티셔츠', price: 2000, desc: '까만 토끼가 그려진 헐렁한 티셔츠', set: { v0052_Param3: 1, V0101_Param3: 0 } },
+      { id: 'tee', name: '하얀 티셔츠', price: 2000, desc: '아무 무늬 없는 헐렁한 티셔츠', set: { v0000_Param8: 1, V0101_Param3: 0 } }] },
+  { id: 'rose', name: '로제', price: 5000, desc: '새침하지만 기록에는 진심인 금발 아가씨', model: 'rose/m.model3.json', ...USA('e2_Param520'),
+    tone: '금발 아가씨 "로제". 새침하고 당당한 반말. 칭찬을 할 때도 툭 던지듯 한다. 사람을 깔보지는 않는다.', hi: '왔어? 궁금한 거 있으면 말해 봐. 특별히 찾아 줄게.',
+    fits: [{ id: 'nurse', name: '라벤더 간호사', price: 2000, desc: '연보라와 민트색 프릴', set: { V0101_Param3: 1, V0100Param44: 0 } }, { id: 'rabbit', name: '토끼 친구 티셔츠', price: 2000, desc: '토끼 셋이 그려진 청록 티셔츠', set: { v0050_Param18: 1, V0100Param44: 0 } },
+      { id: 'tee', name: '하얀 티셔츠', price: 2000, desc: '아무 무늬 없는 헐렁한 티셔츠', set: { v0000_Param8: 1, V0100Param44: 0 } }] },
   { id: 'mao', name: '니지이로 마오', price: 5000, desc: '그림으로 마법을 부리는 장난꾸러기', model: L2D + 'Mao/Mao.model3.json', mouth: 'ParamA', view: 0.62, wide: 0.62, top: 0.02,
     moods: { calm: 'exp_01', joy: 'exp_02', think: 'exp_01', sad: 'exp_05', shy: 'exp_06', wow: 'exp_07', angry: 'exp_08' }, acts: { joy: 0, wow: 2 },
     tone: '그림으로 마법을 부리는 견습 마법사 "마오". 밝고 장난스러운 반말. 가끔 마법이나 물감에 빗대어 말한다.', hi: '안녕! 오늘은 무슨 기록을 그려 줄까?' },
