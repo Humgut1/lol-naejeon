@@ -383,6 +383,7 @@ export function lateFee(mode, min) {
 
 /* ---------- 챗봇 캐릭터 상점 (사이트 · 봇 공용) ---------- */
 // tone = 봇에게 주는 말투. moods = 기분 → 표정 파일(없는 모델은 faces = 기분 → 얼굴 값), acts = 기분 → 몸짓(TapBody 번호 또는 [묶음, 번호]). view · wide · top = 화면에 맞추는 값 (js/avatar.js)
+// base = 늘 켜 두는 모델 값 (엘렌의 워터마크 끄기 — 만든 사람이 넣어 둔 기능)
 // fits = 따로 파는 옷 [{ id, name, price, desc, set: { 모델 값 이름: 값 } }]. 상품 번호는 '캐릭터' 또는 '캐릭터/옷', 그림은 img/char/<번호의 / 를 - 로>.webp
 // priv: true = 공개 저장소에 올리면 안 되는 모델. model 에는 '<캐릭터>/<파일>' 만 적고, 파일은 봇의 KV 저장소(MODELS)에서 로그인한 선수에게만 내려줘요
 // 루나 · 로제 (BOOTH 우사네코 메모리의 무료 모델) 는 표정 값 이름이 같고 우는 눈만 달라요. hush = 말하는 동안 꺼 둘 값 (입을 가리는 특별한 입 모양)
@@ -400,6 +401,26 @@ export const CHARS = [
     tone: '금발 아가씨 "로제". 새침하고 당당한 반말. 칭찬을 할 때도 툭 던지듯 한다. 사람을 깔보지는 않는다.', hi: '왔어? 궁금한 거 있으면 말해 봐. 특별히 찾아 줄게.',
     fits: [{ id: 'nurse', name: '라벤더 간호사', price: 2000, desc: '연보라와 민트색 프릴', set: { V0101_Param3: 1, V0100Param44: 0 } }, { id: 'rabbit', name: '토끼 친구 티셔츠', price: 2000, desc: '토끼 셋이 그려진 청록 티셔츠', set: { v0050_Param18: 1, V0100Param44: 0 } },
       { id: 'tee', name: '하얀 티셔츠', price: 2000, desc: '아무 무늬 없는 헐렁한 티셔츠', set: { v0000_Param8: 1, V0100Param44: 0 } }] },
+  { id: 'icegirl', name: '얼음 공주', price: 5000, desc: '얼음 왕관과 날개를 단 도도한 공주', model: 'icegirl/m.model3.json', priv: true, mouth: 'ParamMouthOpenY', view: 0.5, wide: 0.6, top: 0.055, credit: 'Live2D: @TianYeLuLu',
+    tone: '얼음 나라 공주 "얼음 공주". 도도하고 우아한 공주 말투("~구나", "~하렴", "~란다"). 차가운 척하지만 이긴 사람은 제대로 칭찬하고 진 사람은 은근히 챙긴다.', hi: '어서 오렴. 나에게 물을 것이 있느냐?',
+    faces: { joy: { Param36: 1, ParamMouthForm: 1 }, think: { Param34: 1, ParamBrowLForm: 0.6, ParamBrowRForm: 0.6, ParamEyeBallY: 0.5 }, sad: { Param44: 1, ParamBrowLForm: 0.8, ParamBrowRForm: 0.8, ParamMouthForm: -0.85 }, shy: { Param31: 1, ParamMouthForm: 0.6, ParamEyeBallX: -0.5 },
+      wow: { JingYa: -1, ParamBrowLForm: 0.6, ParamBrowRForm: 0.6, ParamMouthForm: -0.5, Param50: 0.67 }, angry: { Param33: 1, ParamBrowLForm: -0.8, ParamBrowRForm: -0.75, ParamMouthForm: -0.57 } },
+    fits: [{ id: 'desk', name: '방송 책상 세트', price: 1000, desc: '고양이 의자 · 노트북 · 마이크', set: { JiaJu: 1 } }, { id: 'cat', name: '고양이 귀', price: 1000, desc: '하얗고 폭신한 귀', set: { Param53: 1 } },
+      { id: 'pad', name: '게임 패드', price: 1000, desc: '두 손에 꼭 쥔 하얀 패드', set: { ShouBing: 1 } }, { id: 'tail', name: '묶은 머리', price: 1000, desc: '양쪽으로 짧게 묶은 머리', set: { Param51: 1 } }] },
+  { id: 'huohuo', name: '곽향', price: 5000, desc: '겁은 많지만 할 일은 해내는 수습 판관', model: 'huohuo/m.model3.json', priv: true, mouth: 'ParamMouthOpenY', view: 0.5, wide: 0.5, top: 0.025, credit: '붕괴: 스타레일 곽향 © HoYoverse · Art: 伊白EX · Live2D: 白狸Baily (@Bailyovo)',
+    tone: '붕괴: 스타레일의 "곽향". 겁 많은 여우족 수습 판관. 소심하고 공손한 존댓말에 가끔 말을 더듬는다("저, 저기…", "히익"). 꼬리에 사는 "꼬리 님"을 가끔 핑계로 댄다. 무서워하면서도 기록은 꼼꼼히 찾아 준다. 더듬기는 답 하나에 한 번만.', hi: '저, 저기… 궁금한 기록이 있으면 제가 찾아볼게요…!',
+    faces: { joy: { ParamEyeLOpen: 0, ParamEyeROpen: 0, ParamEyeLSmile: 1, ParamEyeRSmile: 1, ParamMouthForm: 1 }, think: { ParamEyeBallY: 0.6, ParamEyeBallX: 0.4, ParamBrowLY: 0.5, ParamBrowRY: 0.5 }, sad: { Param108: 1, ParamMouthForm: -1 }, shy: { ParamCheek: 1, ParamMouthForm: 0.6, ParamEyeBallX: -0.6, ParamEyeBallY: -0.4 },
+      wow: { Param106: 1, ParamMouthForm: -0.6 }, angry: { Param107: 1, ParamMouthForm: -1 } },
+    fits: [{ id: 'flag', name: '부적 깃발', price: 1000, desc: '두 손으로 꼭 쥔 하얀 깃발', set: { Param63: 1, Param127: 1 } }, { id: 'pillow', name: '베개 안기', price: 1000, desc: '무서울 때 끌어안는 큰 베개', set: { Param99: 1, Param119: 1, Param120: 1, Param122: 1, Param121: 1 } }] },
+  { id: 'ellen', name: '엘렌 조', price: 5000, desc: '퇴근이 제일 좋은 상어 메이드', model: 'ellen/m.model3.json', priv: true, mouth: 'ParamMouthOpenY', view: 0.5, wide: 0.5, top: 0.085, base: { Paramheadxy: 30 }, credit: '젠레스 존 제로 엘렌 조 © HoYoverse · Art: 神宫凉子 · Live2D: 杨小唸',
+    tone: '젠레스 존 제로의 "엘렌 조". 빅토리아 하우스키핑의 상어 메이드. 나른하고 무심한 짧은 반말. 귀찮아하고 퇴근과 간식을 좋아하지만, 맡은 일은 깔끔하게 끝낸다.', hi: '하아… 왔어? 퇴근 전에 빨리 물어봐.',
+    faces: { joy: { ParamEyeLOpen: 0, ParamEyeROpen: 0, ParamEyeLSmile: 1, ParamEyeRSmile: 1, ParamMouthForm: 1 }, think: { Parammaoziexp50: 30, ParamEyeBallY: 0.5 }, sad: { ParamBrowLForm: -1, ParamBrowRForm: -1, ParamMouthForm: -1, ParamEyeLOpen: 0.6, ParamEyeROpen: 0.6 }, shy: { Paramlove12: 1, ParamEyeBallX: -0.6, ParamEyeBallY: -0.4 },
+      wow: { Paraexpmeiguihua2: 1, ParamEyeLOpen: 1.2, ParamEyeROpen: 1.2, ParamBrowLY: 1, ParamBrowRY: 1 }, angry: { Paramlove8: 1, ParamMouthForm: -1 } },
+    fits: [{ id: 'candy', name: '막대 사탕', price: 1000, desc: '일할 때 빠지지 않는 간식', set: { Parammaoziexp55: 30 } }] },
+  { id: 'camellya', name: '카멜리아', price: 5000, desc: '강한 사람을 좋아하는 붉은 동백', model: 'camellya/m.model3.json', priv: true, mouth: 'ParamMouthOpenY', view: 0.5, wide: 0.55, top: 0.06, credit: '명조: 워더링 웨이브 카멜리아 © KURO GAMES · Live2D: shibutani',
+    tone: '명조의 "카멜리아". 여유롭고 장난스러운 반말. 강한 사람과 재미있는 승부에 눈을 반짝이고, 사람을 꽃이나 씨앗에 빗대어 말한다. 약한 기록은 살짝 놀리되 깔보지 않는다.', hi: '왔구나? 오늘은 누가 제일 예쁘게 피었는지 볼까?',
+    faces: { joy: { Button7: 1, ParamMouthForm: 1 }, think: { ParamEyeBallY: 0.6, ParamEyeBallX: 0.5, ParamBrowLY: 0.6, ParamBrowRY: 0.6 }, sad: { Button4: 1, ParamMouthForm: -1, ParamBrowLForm: -1, ParamBrowRForm: -1 }, shy: { Button2: 1, ParamMouthForm: 0.6, ParamEyeBallX: -0.5 },
+      wow: { ParamBrowLY: 1, ParamBrowRY: 1, ParamMouthOpenY: 0.6, ParamMouthForm: -0.3 }, angry: { Button1: 1, ParamMouthForm: -1, ParamBrowLForm: -1, ParamBrowRForm: -1 } } },
   { id: 'mao', name: '니지이로 마오', price: 5000, desc: '그림으로 마법을 부리는 장난꾸러기', model: L2D + 'Mao/Mao.model3.json', mouth: 'ParamA', view: 0.62, wide: 0.62, top: 0.02,
     moods: { calm: 'exp_01', joy: 'exp_02', think: 'exp_01', sad: 'exp_05', shy: 'exp_06', wow: 'exp_07', angry: 'exp_08' }, acts: { joy: 0, wow: 2 },
     tone: '그림으로 마법을 부리는 견습 마법사 "마오". 밝고 장난스러운 반말. 가끔 마법이나 물감에 빗대어 말한다.', hi: '안녕! 오늘은 무슨 기록을 그려 줄까?' },

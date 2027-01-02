@@ -13,7 +13,7 @@ const img = (it) => `img/char/${it.id.replace('/', '-')}.webp`;
 
 // 목록에는 캐릭터만. 옷은 상품 화면에서 옵션으로 골라요
 const card = (c) => `<a class="pd" href="#/shop/${c.id}"><span class="pd-img"><img src="${img(c)}" alt="" loading="lazy">${has(c.id) ? `<em class="${mine().on === c.id ? 'on' : ''}">${mine().on === c.id ? '대화 중' : '보유'}</em>` : ''}</span>
-  <b>${C.esc(c.name)}</b><span class="pd-price num">${n(c.price)}<i>BP</i></span><small>${c.fits?.length ? `옷 ${c.fits.length}벌 추가 선택` : '기본 옷'}</small>${!has(c.id) && me()?.pid && me().bal < c.price ? `<small class="pd-short">${n(c.price - me().bal)} BP 더 필요해요</small>` : ''}</a>`;
+  <b>${C.esc(c.name)}</b><span class="pd-price num">${n(c.price)}<i>BP</i></span><small>${c.fits?.length ? `옷 · 소품 ${c.fits.length}개 추가 선택` : '기본 모습'}</small>${!has(c.id) && me()?.pid && me().bal < c.price ? `<small class="pd-short">${n(c.price - me().bal)} BP 더 필요해요</small>` : ''}</a>`;
 
 function list() {
   const cats = me()?.pid ? [['all', '전체'], ['mine', '내 보관함']] : [];
@@ -33,17 +33,17 @@ const lines = () => [...(has(P.char) ? [] : [P.char]), ...[...P.cart].sort((a, b
 const price = (ls) => ls.reduce((a, l) => a + l.price, 0);
 function buyBox(c) {
   const st = publicState(), ls = lines(), sum = price(ls);
-  const order = ls.length ? `<div class="sh-order">${ls.map((l) => `<p><span>${C.esc(l.name)}<small>${l.fit ? '옷' : '캐릭터'}</small></span><b class="num">${n(l.price)} BP</b>${l.fit ? `<button data-act="shadd" data-id="${l.fit.id}" aria-label="${C.esc(l.name)} 빼기">✕</button>` : '<i></i>'}</p>`).join('')}<p class="sum"><span>합계</span><b class="num">${n(sum)} BP</b></p></div>` : '';
+  const order = ls.length ? `<div class="sh-order">${ls.map((l) => `<p><span>${C.esc(l.name)}<small>${l.fit ? '추가 선택' : '캐릭터'}</small></span><b class="num">${n(l.price)} BP</b>${l.fit ? `<button data-act="shadd" data-id="${l.fit.id}" aria-label="${C.esc(l.name)} 빼기">✕</button>` : '<i></i>'}</p>`).join('')}<p class="sum"><span>합계</span><b class="num">${n(sum)} BP</b></p></div>` : '';
   if (!me()) return !st || token() ? '<p class="sub">불러오는 중이에요…</p>' : `${order}<div class="sh-login">${loginBtn()}</div>`;
   if (!me().pid) return `${order}<p class="sub">디스코드에서 <code>/등록</code> 을 먼저 하면 살 수 있어요.</p>`;
   const off = P.busy ? 'disabled' : '';
   if (ls.length) {
     const left = me().bal - sum;
-    if (left < 0) return `${order}<button class="${C.btn('primary')} sh-buy" disabled>${n(-left)} BP 더 필요해요</button><p class="sub">${ls.length > 1 ? '옷을 빼거나, ' : ''}내전을 하고 리플레이를 올리면 BP가 쌓여요.</p>`;
+    if (left < 0) return `${order}<button class="${C.btn('primary')} sh-buy" disabled>${n(-left)} BP 더 필요해요</button><p class="sub">${ls.length > 1 ? '추가 선택을 빼거나, ' : ''}내전을 하고 리플레이를 올리면 BP가 쌓여요.</p>`;
     if (P.ask) return `${order}<div class="sh-ask"><p><b>${n(sum)} BP</b>를 쓸까요? <span>사고 나면 ${n(left)} BP가 남아요.</span></p><div><button class="${C.btn()}" data-act="shask" data-id="">취소</button><button class="${C.btn('primary')}" data-act="shbuy" ${off}>${P.busy ? '잠깐만요…' : '살게요'}</button></div></div>`;
     return `${order}<button class="${C.btn('primary')} sh-buy" data-act="shask" data-id="1">구매하기</button>`;
   }
-  if (P.fit && !has(fitId(P.fit))) return `<button class="${C.btn('primary')} sh-buy" data-act="shadd" data-id="${P.fit}">이 옷 담기</button>`;
+  if (P.fit && !has(fitId(P.fit))) return `<button class="${C.btn('primary')} sh-buy" data-act="shadd" data-id="${P.fit}">이것도 담기</button>`;
   const on = mine().on === c.id && (mine().wear?.[c.id] ?? null) === (P.fit ?? null);
   return on ? `<a class="${C.btn('primary')} sh-buy" href="#/chat">💬 대화하러 가기</a><button class="${C.btn()} sh-buy" data-act="shoff" ${off}>챗봇에서 치우기</button>`
     : `<button class="${C.btn('primary')} sh-buy" data-act="shuse" ${off}>${c.fits?.length ? '이 모습으로 챗봇에 세우기' : '챗봇에 세우기'}</button>`;
@@ -51,7 +51,7 @@ function buyBox(c) {
 // 옷 한 칸: 그림을 누르면 입혀 보고, 아래 단추로 담아요
 function option(c, f) {
   const fid = f?.id ?? null, got = f ? has(fitId(fid)) : true, inCart = P.cart.includes(fid);
-  return `<div class="sh-opt ${(P.fit ?? null) === fid ? 'on' : ''}"><button data-act="shfit" data-id="${fid ?? ''}"><img src="${img(f ? shopItem(fitId(fid)) : c)}" alt=""><b>${C.esc(f?.name ?? '기본 옷')}</b><small class="num">${!f ? '캐릭터에 포함' : got ? '보유' : `+${n(f.price)} BP`}</small></button>${got ? '' : `<button class="add ${inCart ? 'in' : ''}" data-act="shadd" data-id="${fid}">${inCart ? '✓ 담음' : '＋ 담기'}</button>`}</div>`;
+  return `<div class="sh-opt ${(P.fit ?? null) === fid ? 'on' : ''}"><button data-act="shfit" data-id="${fid ?? ''}"><img src="${img(f ? shopItem(fitId(fid)) : c)}" alt=""><b>${C.esc(f?.name ?? '기본 모습')}</b><small class="num">${!f ? '캐릭터에 포함' : got ? '보유' : `+${n(f.price)} BP`}</small></button>${got ? '' : `<button class="add ${inCart ? 'in' : ''}" data-act="shadd" data-id="${fid}">${inCart ? '✓ 담음' : '＋ 담기'}</button>`}</div>`;
 }
 function detail() {
   const c = CHARS.find((x) => x.id === P.char), worn = c.fits?.find((f) => f.id === P.fit);
@@ -61,7 +61,7 @@ function detail() {
     <div class="sh-info"><h1>${C.esc(c.name)}</h1><p class="sub">${C.esc(c.desc)}</p>
       <p class="pd-price big num">${has(c.id) ? '<em>보유 중</em>' : `${n(c.price)}<i>BP</i>`}</p>
       <blockquote>“${C.esc(c.hi)}”</blockquote>
-      ${c.fits?.length ? `<h3>옷 추가 선택</h3><p class="sub sh-hint">${worn ? `<b>${C.esc(worn.name)}</b> ${C.esc(worn.desc)}` : '그림을 누르면 입혀 볼 수 있어요.'}</p><div class="sh-fits">${[null, ...c.fits].map((f) => option(c, f)).join('')}</div>` : ''}
+      ${c.fits?.length ? `<h3>옷 · 소품 추가 선택</h3><p class="sub sh-hint">${worn ? `<b>${C.esc(worn.name)}</b> ${C.esc(worn.desc)}` : '그림을 누르면 입혀 볼 수 있어요.'}</p><div class="sh-fits">${[null, ...c.fits].map((f) => option(c, f)).join('')}</div>` : ''}
       <div class="sh-act">${buyBox(c)}</div>
       <ul class="sh-notes"><li>한 번 사면 계속 쓸 수 있어요.</li><li>챗봇에 세우면 표정을 짓고, 말투도 캐릭터를 따라가요.</li></ul></div></section>
   ${c.credit ? `<p class="sh-credit">${C.esc(c.credit)}</p>` : credit()}`;

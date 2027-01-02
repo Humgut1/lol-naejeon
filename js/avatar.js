@@ -36,7 +36,7 @@ function onFrame() {
 }
 // el 안에 캐릭터 id 를 세워요. null 이면 치워요. fit = 입을 옷, full = 전신으로 (상점). 그림판은 하나라서 챗봇과 상점이 돌려 써요
 export async function stand(el, id, { fit: wear = null, full = false } = {}) {
-  A.want = id; A.fit = charOf(id)?.fits?.find((f) => f.id === wear)?.set ?? {};
+  A.want = id; A.fit = { ...charOf(id)?.base, ...charOf(id)?.fits?.find((f) => f.id === wear)?.set }; // base = 늘 켜 두는 값
   const moved = A.el !== el || A.full !== full || A.app?.view.parentNode !== el;
   A.el = el; A.full = full;
   const place = () => { if (!A.app || A.app.view.parentNode === A.el) return; A.el.append(A.app.view); A.ro.disconnect(); A.ro.observe(A.el); };
